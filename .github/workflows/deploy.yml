@@ -60,7 +60,7 @@ jobs:
           fi
           echo "Worker and D1 names written to GITHUB_ENV for deploy step."
 
-      - uses: pnpm/action-setup@d882d12c64e032187b2edb46d3a0d003b7a43598 # v2.4.0
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
           version: 9
 
