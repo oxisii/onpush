@@ -6,7 +6,8 @@ import {
   parseYouTubeInput,
   rsshubRoute,
 } from "@/lib/following/rsshub"
-import { isRsshubTargetUnavailable, selectableRsshubSources } from "@/lib/following/rsshub-sources"
+import { RSSHUB_SOURCE_CATEGORIES, rsshubSourcesOfCategory } from "@/lib/following/rsshub-sources"
+import { RETIRED_RSSHUB_TARGETS, isRetiredRsshubTarget } from "@/lib/following/retired-sources"
 
 const UC_ID = "UCXuqSBlHAE6Xw-yeJA0Tunw" // 24 位，UC 开头
 
@@ -107,45 +108,21 @@ describe("三类来源路由拼接", () => {
     expect(() => rsshubRoute("appstore", "abc us")).toThrow(/App ID/)
     expect(() => rsshubRoute("appstore", "id123 usa")).toThrow(/国家\/地区/)
   })
-  it("APKPure：包名 + 地区默认 en", () => {
-    expect(rsshubRoute("apkpure", "com.tencent.mm")).toBe("/apkpure/versions/com.tencent.mm/en")
-    expect(rsshubRoute("apkpure", "com.tencent.mm jp")).toBe("/apkpure/versions/com.tencent.mm/jp")
-    expect(() => rsshubRoute("apkpure", "")).toThrow(/包名/)
-    expect(() => rsshubRoute("apkpure", "bad.pkg!")).toThrow(/包名/)
-  })
   it("Firefox：平台默认 desktop，非法平台报错", () => {
     expect(rsshubRoute("firefox", "")).toBe("/firefox/release/desktop")
     expect(rsshubRoute("firefox", "android")).toBe("/firefox/release/android")
     expect(() => rsshubRoute("firefox", "ios")).toThrow(/平台/)
   })
-  it("IPSW.me：固件类型 + 设备型号", () => {
-    expect(rsshubRoute("ipsw", "ipsws iPhone11,8")).toBe("/ipsw/index/ipsws/iPhone11,8")
-    expect(rsshubRoute("ipsw", "otas iPad8,11")).toBe("/ipsw/index/otas/iPad8,11")
-    expect(() => rsshubRoute("ipsw", "xxx iPhone11,8")).toThrow(/固件类型/)
-    expect(() => rsshubRoute("ipsw", "ipsws")).toThrow(/设备型号/)
-  })
-  it("MIUI：设备代号 + 版本类型 + 地区默认 release/cn", () => {
-    expect(rsshubRoute("miui", "aries")).toBe("/miui/firmware/aries/release/cn")
-    expect(rsshubRoute("miui", "aries dev global")).toBe("/miui/firmware/aries/dev/global")
-    expect(() => rsshubRoute("miui", "")).toThrow(/设备代号/)
-  })
   it("无字段来源：固定路由", () => {
     expect(rsshubRoute("androidsdk", "")).toBe("/android/platform-tools-releases")
     expect(rsshubRoute("hko", "")).toBe("/hko/earthquake")
     expect(rsshubRoute("tqyb", "")).toBe("/tqyb/sncsyjxh")
-    expect(rsshubRoute("typhoon121", "")).toBe("/121/weatherLive")
     expect(rsshubRoute("engadget", "")).toBe("/engadget")
   })
   it("日本气象厅：daily / monthly，默认 daily", () => {
     expect(rsshubRoute("jma", "")).toBe("/jma/wxchart/daily")
     expect(rsshubRoute("jma", "monthly")).toBe("/jma/wxchart/monthly")
     expect(() => rsshubRoute("jma", "yearly")).toThrow(/天气图/)
-  })
-  it("Outage.Report：服务名 + 可选阈值", () => {
-    expect(rsshubRoute("outagereport", "verizon-wireless")).toBe("/outagereport/verizon-wireless")
-    expect(rsshubRoute("outagereport", "verizon-wireless 5")).toBe("/outagereport/verizon-wireless/5")
-    expect(() => rsshubRoute("outagereport", "bad_name!")).toThrow(/服务名/)
-    expect(() => rsshubRoute("outagereport", "verizon-wireless abc")).toThrow(/阈值/)
   })
   it("BBC：栏目，top 还原为空走 /bbc", () => {
     expect(rsshubRoute("bbc", "top")).toBe("/bbc")
@@ -171,23 +148,30 @@ describe("三类来源路由拼接", () => {
   })
 })
 
-describe("实测不可用来源", () => {
-  it("上游反爬/下线/无数据的来源标记不可用", () => {
-    for (const target of ["apkpure", "ipsw", "miui", "typhoon121", "outagereport"] as const) {
-      expect(isRsshubTargetUnavailable(target)).toBe(true)
+describe("已下线来源", () => {
+  it("五个来源不再有路由与来源元数据", () => {
+    const selectable = RSSHUB_SOURCE_CATEGORIES.flatMap((c) => rsshubSourcesOfCategory(c.key)).map((s) => s.target)
+    for (const target of RETIRED_RSSHUB_TARGETS) {
+      expect(selectable).not.toContain(target)
+      expect(isRetiredRsshubTarget(target)).toBe(true)
+      expect(() => rsshubRoute(target as never, "")).toThrow(/未知的 RSSHub 追踪目标/)
     }
-    expect(isRsshubTargetUnavailable("appstore")).toBe(false)
-    expect(isRsshubTargetUnavailable("bbc")).toBe(false)
   })
 
-  it("可新建列表里没有不可用来源", () => {
-    expect(selectableRsshubSources("app-update").map((s) => s.target)).toEqual([
+  it("保留的来源不受影响", () => {
+    expect(isRetiredRsshubTarget("appstore")).toBe(false)
+    expect(isRetiredRsshubTarget("bbc")).toBe(false)
+    expect(isRetiredRsshubTarget(null)).toBe(false)
+  })
+
+  it("三类来源里只剩保留的来源", () => {
+    expect(rsshubSourcesOfCategory("app-update").map((s) => s.target)).toEqual([
       "appstore",
       "firefox",
       "androidsdk",
     ])
-    expect(selectableRsshubSources("weather").map((s) => s.target)).toEqual(["hko", "jma", "tqyb"])
-    expect(selectableRsshubSources("news").map((s) => s.target)).toEqual([
+    expect(rsshubSourcesOfCategory("weather").map((s) => s.target)).toEqual(["hko", "jma", "tqyb"])
+    expect(rsshubSourcesOfCategory("news").map((s) => s.target)).toEqual([
       "bbc",
       "reuters",
       "engadget",

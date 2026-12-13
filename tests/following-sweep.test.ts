@@ -24,7 +24,7 @@ vi.mock("@/lib/db/queries", () => ({
   resolveFollowingChannels: vi.fn(async () => []),
 }))
 
-import { runFollowingSweep } from "@/lib/following/run"
+import { checkFollowing, runFollowingSweep } from "@/lib/following/run"
 import { followingItems, followings, type Following } from "@/lib/db/schema/followings"
 import type { FeedItem } from "@/lib/following/feeds"
 
@@ -157,6 +157,34 @@ describe("检查调度：谁被检查、谁被跳过", () => {
     fetchAndParseFeedMock.mockResolvedValue({ feed: { title: "t", items: [] }, notModified: false, etag: null, lastModified: null })
     const results = await runFollowingSweep(db, NOW, null)
     expect(results.map((r) => r.followingId)).toEqual([])
+  })
+
+  it("已下线来源的存量关注不再拉取", async () => {
+    const row = followingRow({
+      id: "retired",
+      type: "rsshub",
+      rsshubTarget: "apkpure",
+      sourceUrl: "/apkpure/versions/com.tencent.mm/en",
+    })
+    const { db, updates } = makeDb([row])
+    fetchAndParseFeedMock.mockResolvedValue({ feed: { title: "t", items: [] }, notModified: false, etag: null, lastModified: null })
+
+    const results = await runFollowingSweep(db, NOW, null)
+    expect(results).toEqual([])
+    expect(fetchAndParseFeedMock).not.toHaveBeenCalled()
+    expect(updates).toHaveLength(0)
+  })
+
+  it("手动检查已下线来源明示不再拉取，不发请求也不算失败", async () => {
+    const row = followingRow({ id: "retired", type: "rsshub", rsshubTarget: "typhoon121", sourceUrl: "/121/weatherLive" })
+    const { db, updates } = makeDb([row])
+
+    const result = await checkFollowing(db, row, NOW, null)
+    expect(result.ok).toBe(false)
+    expect(result.error).toBe("来源已下线，不再拉取")
+    expect(result.status).toBe("active")
+    expect(fetchAndParseFeedMock).not.toHaveBeenCalled()
+    expect(updates).toHaveLength(0)
   })
 
   it("从未检查过的关注首轮即检查", async () => {

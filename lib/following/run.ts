@@ -12,6 +12,7 @@ import { resolveFollowingChannels } from "@/lib/db/queries"
 import { generateId } from "@/lib/utils"
 import { FeedError, fetchAndParseFeed, isPrereleaseTag, type FeedItem } from "./feeds"
 import { buildRsshubUrl } from "./rsshub"
+import { isRetiredRsshubTarget } from "./retired-sources"
 import { redactUrlCredentials, redactUrlForDisplay } from "@/lib/url-redact"
 import { stripPlatformSuffix } from "./name"
 import type { RsshubConfig } from "./rsshub-config"
@@ -149,6 +150,10 @@ export async function checkFollowing(
     pushed: 0,
     skippedPrerelease: 0,
     error: null,
+  }
+
+  if (isRetiredRsshubTarget(following.rsshubTarget)) {
+    return { ...baseResult, ok: false, error: "来源已下线，不再拉取" }
   }
 
   try {
@@ -300,6 +305,7 @@ export async function runFollowingSweep(
   })
   const results: Array<{ followingId: string; result: CheckResult }> = []
   for (const following of active) {
+    if (isRetiredRsshubTarget(following.rsshubTarget)) continue
     const due =
       !following.lastCheckedAt ||
       now.getTime() - new Date(following.lastCheckedAt).getTime() >= FOLLOWING_CHECK_INTERVAL_MS

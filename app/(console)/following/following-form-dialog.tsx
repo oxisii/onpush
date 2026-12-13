@@ -27,7 +27,6 @@ import {
   joinSourceFields,
   rsshubSourceDef,
   rsshubSourcesOfCategory,
-  selectableRsshubSources,
   type RsshubSourceCategory,
 } from "@/lib/following/rsshub-sources"
 import type { RssHubTarget, FollowingWithChannels } from "@/lib/db/schema/followings"
@@ -131,7 +130,7 @@ export function FollowingFormDialog({
   function selectFormType(value: string) {
     if (value.startsWith(CATEGORY_FORM_PREFIX)) {
       const cat = value.slice(CATEGORY_FORM_PREFIX.length) as RsshubSourceCategory
-      const first = selectableRsshubSources(cat)[0] ?? rsshubSourcesOfCategory(cat)[0]
+      const first = rsshubSourcesOfCategory(cat)[0]
       setCategory(cat)
       setForm({ ...form, type: first.target, source: "", includePrerelease: false })
       setFieldValues(defaultFieldValues(first.target))
@@ -247,17 +246,12 @@ export function FollowingFormDialog({
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {rsshubSourcesOfCategory(category).map((s) => (
-                    <SelectItem key={s.target} value={s.target} disabled={s.unavailable}>
-                      {s.label}{s.unavailable ? "（上游不可用）" : ""}
+                    <SelectItem key={s.target} value={s.target}>
+                      {s.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {activeSourceDef?.unavailable ? (
-                <p className="text-xs text-muted-foreground">
-                  该来源实测持续连不上（上游反爬或下线），不能新建；已有追踪建议换源或删除
-                </p>
-              ) : null}
             </div>
           ) : null}
           {activeSourceDef ? (
