@@ -108,18 +108,43 @@ export async function fetchInitialItems(
     return { feedTitle: feed.title, items: feed.items }
   } catch (error) {
     if (error instanceof FeedError && (error.code === "not-found" || error.code === "gone")) {
-      throw new FeedError(
-        error.code,
-        type === "github"
-          ? "仓库不存在、是私有仓库，或从未发布过 Release（只支持公开仓库的 Releases）"
-          : type === "rsshub"
-            ? `RSSHub 实例返回 ${error.httpStatus ?? ""}：路由不存在或该内容不可订阅`
-            : error.message,
-        error.httpStatus,
-      )
+      if (type === "github") {
+        throw new FeedError(
+          error.code,
+          "仓库不存在、是私有仓库，或从未发布过 Release（只支持公开仓库的 Releases）",
+          error.httpStatus,
+        )
+      }
+      if (type === "rsshub") {
+        throw new FeedError(
+          error.code,
+          `RSSHub 实例返回 ${error.httpStatus ?? 404}：路由不存在或该内容不可订阅`,
+          error.httpStatus,
+        )
+      }
+      throw error
     }
-    if (error instanceof FeedError && error.httpStatus === 403) {
-      throw new FeedError("fetch-failed", "RSSHub 实例返回 403：密钥无效或无权访问该路由", 403)
+    if (error instanceof FeedError && type === "rsshub") {
+      if (error.httpStatus === 403) {
+        throw new FeedError("fetch-failed", "RSSHub 实例返回 403：密钥无效或无权访问该路由", 403)
+      }
+      if (error.code === "invalid-feed") {
+        throw new FeedError(
+          "invalid-feed",
+          "RSSHub 返回的内容不是有效订阅：实例可能缺该路由配置，或上游已下线",
+          error.httpStatus,
+        )
+      }
+      if (error.code === "fetch-failed") {
+        throw new FeedError(
+          "fetch-failed",
+          `RSSHub 路由 ${address.sourceUrl} 拉取失败：${error.message}`,
+          error.httpStatus,
+        )
+      }
+    }
+    if (error instanceof FeedError && error.httpStatus === 403 && type !== "rsshub") {
+      throw new FeedError("fetch-failed", "订阅源返回 403：无权访问或被拒绝", 403)
     }
     throw error
   }

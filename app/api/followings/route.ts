@@ -13,6 +13,7 @@ import { computeFollowingSource, fetchInitialItems } from "@/lib/following/sourc
 import { readRsshubConfig } from "@/lib/following/rsshub-config"
 import { recordInitialItems } from "@/lib/following/run"
 import { stripPlatformSuffix } from "@/lib/following/name"
+import { isRsshubTargetUnavailable } from "@/lib/following/rsshub-sources"
 import { redactUrlForDisplay } from "@/lib/url-redact"
 
 const createSchema = z.object({
@@ -42,6 +43,10 @@ export async function POST(request: NextRequest) {
     const parsed = createSchema.parse(await request.json())
     const db = getDb()
     const rsshub = readRsshubConfig(getCloudflareContext().env)
+
+    if (parsed.type === "rsshub" && parsed.rsshubTarget && isRsshubTargetUnavailable(parsed.rsshubTarget)) {
+      return NextResponse.json({ error: "该来源上游已不可用，暂时不能新建" }, { status: 400 })
+    }
 
     // 推送通道：至少一个，且都必须是本用户自己的通道
     const uniqueChannelIds = [...new Set(parsed.channelIds)]

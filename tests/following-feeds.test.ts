@@ -70,6 +70,21 @@ describe("parseFeed: GitHub releases atom", () => {
   it("非 XML 内容抛 invalid-feed", () => {
     expect(() => parseFeed("<html><body>not a feed</body></html>")).toThrow(FeedError)
   })
+
+  it("带 BOM 或首部空白的 feed 能解析", () => {
+    const feed = parseFeed(`\uFEFF\n${RSS}`)
+    expect(feed.title).toBe("示例博客")
+    expect(feed.items).toHaveLength(2)
+  })
+
+  it("非法数字实体不再使整个解析崩溃", () => {
+    const xml = `<?xml version="1.0"?>
+<rss version="2.0"><channel><title>实体测试</title>
+<item><guid>e1</guid><title>标题 &#xFFFFFFFF; 继续</title><link>https://example.com/e1</link></item>
+</channel></rss>`
+    const feed = parseFeed(xml)
+    expect(feed.items[0].title).toBe("标题 继续")
+  })
 })
 
 describe("parseFeed: RSS 2.0", () => {
