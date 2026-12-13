@@ -224,7 +224,7 @@ const HELP_LINES: Record<CommandLang, string[]> = {
     "/test - send a test push to this channel",
     "/mute 30 - mute 30 minutes, /mute 2h also works",
     "/resume - end mute early",
-    "/bind <key> - bind an MCP key",
+    "/bind <code> - bind with a one-time code",
     "/help - this list",
   ],
   zh: [
@@ -237,7 +237,7 @@ const HELP_LINES: Record<CommandLang, string[]> = {
     "/test - 向本通道发送测试推送",
     "/mute 30 - 静默 30 分钟，/mute 2h 也可以",
     "/resume - 提前解除静默",
-    "/bind <密钥> - 绑定 MCP 密钥",
+    "/bind <绑定码> - 使用一次性绑定码绑定",
     "/help - 本列表",
     "中文别名同样可用：状态 监控 追踪 最近 确认 测试 静默 恢复 绑定 帮助",
     "静默示例：静默 30 分钟、静默此通道十分钟",

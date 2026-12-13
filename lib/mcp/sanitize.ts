@@ -3,7 +3,7 @@ import type { Following } from "@/lib/db/schema/followings"
 import type { Integration } from "@/lib/db/schema/integrations"
 import type { FollowingSourceAddress } from "@/lib/following/source"
 import { normalizeSubscribedEventsJson } from "@/lib/channels/events"
-import { redactUrlCredentials } from "@/lib/url-redact"
+import { redactUrlForDisplay } from "@/lib/url-redact"
 
 export function maskUrl(url: string | null): string | null {
   if (!url) return null
@@ -41,7 +41,7 @@ export function sanitizeIntegration(i: Integration) {
 }
 
 export function sanitizeFollowingSourceUrl(url: string): string {
-  return redactUrlCredentials(url)
+  return redactUrlForDisplay(url)
 }
 
 export function sanitizeFollowingRow(f: Following) {

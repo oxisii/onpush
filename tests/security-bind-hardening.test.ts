@@ -4,6 +4,7 @@ import {
   BIND_FAIL_WINDOW_MS,
   BIND_LOCK_MS,
   BIND_MAX_FAILS,
+  createBindCode,
   isChannelBindLocked,
   isBindLocked,
   recordBindFailure,
@@ -12,6 +13,7 @@ import { createMcpKey, hashMcpKey, verifyMcpKey } from "@/lib/mcp/keys"
 import { processInboundText } from "@/lib/commands/engine"
 import { pushHistory } from "@/lib/db/schema/push-history"
 import { channelKeyBindings } from "@/lib/db/schema/channel-key-bindings"
+import { mcpBindCodes } from "@/lib/db/schema/mcp-bind-codes"
 import { mcpKeys as mcpKeysTable } from "@/lib/db/schema/mcp-keys"
 import type { PushDb } from "@/lib/push"
 
@@ -40,6 +42,7 @@ function collectSqlText(node: any): string {
   if (typeof node === "string") return node
   if (typeof node !== "object") return "?"
   if (node.constructor?.name === "Param") return "?"
+  if (typeof node.name === "string" && typeof node.columnType === "string") return node.name
   if (Array.isArray(node.value)) return node.value.join("")
   if (node.queryChunks) return node.queryChunks.map(collectSqlText).join("")
   return ""
@@ -58,8 +61,10 @@ function makeDb(keys: FakeKey[] = []) {
   const settings = new Map<string, string>()
   const keyRows = keys.map((k) => ({ ...k }))
   const bindings: any[] = []
+  const bindCodes: any[] = []
   const history: any[] = []
   const allCalls: string[] = []
+  const mcpKeyQueries: string[] = []
   const db = {
     query: {
       appSettings: {
@@ -72,8 +77,9 @@ function makeDb(keys: FakeKey[] = []) {
       users: { findFirst: async () => ({ id: "u1" }) },
       mcpKeys: {
         findFirst: async ({ where }: any) => {
+          mcpKeyQueries.push(collectSqlText(where))
           const v = collectParams(where)[0]
-          return keyRows.find((k) => k.keyHash === v || k.keyValue === v)
+          return keyRows.find((k) => k.id === v || k.keyHash === v || k.keyValue === v)
         },
         findMany: async () => keyRows,
       },
@@ -96,6 +102,7 @@ function makeDb(keys: FakeKey[] = []) {
           then: (resolve: any, reject: any) => {
             try {
               if (table === mcpKeysTable) keyRows.push(v)
+              else if (table === mcpBindCodes) bindCodes.push(v)
               else if (table === pushHistory) history.push(v)
               resolve()
             } catch (error) {
@@ -120,10 +127,27 @@ function makeDb(keys: FakeKey[] = []) {
     }),
     update: () => ({
       set: (v: any) => ({
-        where: async (where: any) => {
-          const id = collectParams(where)[0]
-          const row = keyRows.find((k) => k.id === id)
-          if (row) Object.assign(row, v)
+        where: (where: any) => {
+          const applyKeys = async () => {
+            const id = collectParams(where)[0]
+            const row = keyRows.find((k) => k.id === id)
+            if (row) Object.assign(row, v)
+          }
+          const redeem = async () => {
+            const [codeHash, expiresAt] = collectParams(where)
+            const matched = bindCodes.filter(
+              (c) => c.codeHash === codeHash && !c.usedAt && c.expiresAt > expiresAt,
+            )
+            for (const row of matched) Object.assign(row, v)
+            return matched.map((row) => ({ ...row }))
+          }
+          return {
+            returning: async () => redeem(),
+            then: (resolve: any, reject: any) =>
+              applyKeys()
+                .then(() => redeem())
+                .then((rows) => resolve(rows.length > 0 ? rows : undefined), reject),
+          }
         },
       }),
     }),
@@ -147,14 +171,20 @@ function makeDb(keys: FakeKey[] = []) {
       settings.set(key, JSON.stringify(next))
       return [{ c: next.c, l: next.l }]
     },
-    delete: () => ({
+    delete: (table: any) => ({
       where: async (where: any) => {
         const k = collectParams(where)[0]
+        if (table === mcpBindCodes) {
+          for (let i = bindCodes.length - 1; i >= 0; i--) {
+            if (bindCodes[i].expiresAt <= k) bindCodes.splice(i, 1)
+          }
+          return
+        }
         settings.delete(k)
       },
     }),
   }
-  return { db: db as unknown as PushDb, settings, keyRows, bindings, history, allCalls }
+  return { db: db as unknown as PushDb, settings, keyRows, bindings, history, allCalls, bindCodes, mcpKeyQueries }
 }
 
 const T0 = 1_734_084_000_000
@@ -234,9 +264,10 @@ describe("F18 跨发送者预算", () => {
       { id: "k1", name: "密钥", keyValue: "opm_key111111111111111111111111111111", keyHash: null, tier: "full", enabled: true },
     ])
     for (let i = 0; i < BIND_CHANNEL_FAILS_MAX; i++) {
-      await processInboundText(makeReq(db, "/bind opm_wrong", `sender-${i}`).req)
+      await processInboundText(makeReq(db, "/bind opb_wrong", `sender-${i}`).req)
     }
-    const fresh = makeReq(db, "/bind opm_key111111111111111111111111111111", "sender-fresh")
+    const { rawCode } = await createBindCode(db, "k1", T0)
+    const fresh = makeReq(db, `/bind ${rawCode}`, "sender-fresh")
     const out = await processInboundText(fresh.req)
     expect(out.handled).toBe(true)
     expect(fresh.replies[0]).toContain("锁定")
@@ -283,11 +314,24 @@ describe("F18 统一固定长度哈希索引验证", () => {
     expect(await verifyMcpKey(db, rawKey)).toMatchObject({ id: record.id, tier: "full" })
   })
 
+  it("旧记录明文回退查找限定在未补哈希的行", async () => {
+    const { db, mcpKeyQueries } = makeDb([
+      { id: "k1", name: "旧密钥", keyValue: "opm_legacy000000000000000000000000000", keyHash: null, tier: "push", enabled: true },
+    ])
+    await verifyMcpKey(db, "opm_nosuchkey0000000000000000000000000000")
+    const fallbackQueries = mcpKeyQueries.filter((q) => q.includes("key_value"))
+    expect(fallbackQueries.length).toBeGreaterThan(0)
+    for (const q of fallbackQueries) {
+      expect(q).toContain("key_hash is null")
+    }
+  })
+
   it("一步绑定与两步绑定在统一验证下保持可用", async () => {
     const oneStep = makeDb([
       { id: "k1", name: "密钥", keyValue: "opm_onestep00000000000000000000000000", keyHash: null, tier: "push", enabled: true },
     ])
-    const outOne = await processInboundText(makeReq(oneStep.db, "/bind opm_onestep00000000000000000000000000").req)
+    const codeOne = (await createBindCode(oneStep.db, "k1", T0)).rawCode
+    const outOne = await processInboundText(makeReq(oneStep.db, `/bind ${codeOne}`).req)
     expect(outOne.handled).toBe(true)
     expect(outOne).toMatchObject({ access: "push" })
 
@@ -296,8 +340,20 @@ describe("F18 统一固定长度哈希索引验证", () => {
     ])
     const started = await processInboundText(makeReq(twoStep.db, "绑定").req)
     expect(started.handled).toBe(true)
-    const finished = await processInboundText(makeReq(twoStep.db, "opm_twostep00000000000000000000000000").req)
+    const codeTwo = (await createBindCode(twoStep.db, "k2", T0)).rawCode
+    const finished = await processInboundText(makeReq(twoStep.db, codeTwo).req)
     expect(finished.handled).toBe(true)
     expect(finished).toMatchObject({ access: "full" })
+  })
+
+  it("聊天内发送长期 MCP 密钥不再绑定", async () => {
+    const { db, bindings } = makeDb([
+      { id: "k1", name: "密钥", keyValue: "opm_leaked00000000000000000000000000", keyHash: null, tier: "full", enabled: true },
+    ])
+    const { req, replies } = makeReq(db, "/bind opm_leaked00000000000000000000000000")
+    const out = await processInboundText(req)
+    expect(out.handled).toBe(true)
+    expect(replies[0]).toContain("绑定码无效")
+    expect(bindings).toHaveLength(0)
   })
 })

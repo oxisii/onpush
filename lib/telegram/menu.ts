@@ -61,7 +61,7 @@ const FULL_MENU: MenuEntry[] = [
 ]
 
 const UNBOUND_MENU: MenuEntry[] = [
-  { command: "bind", description: { en: "Bind an MCP key", zh: "绑定 MCP 密钥" } },
+  { command: "bind", description: { en: "Bind with a one-time code", zh: "使用一次性绑定码绑定" } },
   { command: "help", description: { en: "Show all commands", zh: "查看全部指令" } },
 ]
 

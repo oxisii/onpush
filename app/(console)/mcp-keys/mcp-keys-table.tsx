@@ -29,6 +29,7 @@ export function McpKeysTable({
   list,
   onToggle,
   onCopyKey,
+  onBindCode,
   onOpenRename,
   onOpenTier,
   onOpenReset,
@@ -38,6 +39,7 @@ export function McpKeysTable({
   list: McpKeyItem[]
   onToggle: (item: McpKeyItem) => void
   onCopyKey: (item: McpKeyItem) => void
+  onBindCode: (item: McpKeyItem) => void
   onOpenRename: (item: McpKeyItem) => void
   onOpenTier: (item: McpKeyItem) => void
   onOpenReset: (item: McpKeyItem) => void
@@ -119,6 +121,9 @@ export function McpKeysTable({
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onOpenRename(item)}>
                       更改备注
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onBindCode(item)}>
+                      绑定码
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onOpenTier(item)}>
                       修改权限

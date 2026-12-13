@@ -34,6 +34,8 @@ import {
 } from "@/lib/commands/store"
 import { processInboundText } from "@/lib/commands/engine"
 import { executeCommand, unknownCommandText } from "@/lib/commands/execute"
+import { mcpBindCodes as mcpBindCodesTable } from "@/lib/db/schema/mcp-bind-codes"
+import { hashMcpKey } from "@/lib/mcp/keys"
 import {
   authorizeTelegramUpdate,
   enableTelegramWebhook,
@@ -60,6 +62,7 @@ interface StubData {
   incidents?: any[]
   binding?: any
   key?: any
+  bindCodes?: any[]
 }
 
 function settingsDbStub(rows: Record<string, string>, data: StubData = {}) {
@@ -67,6 +70,37 @@ function settingsDbStub(rows: Record<string, string>, data: StubData = {}) {
     const param = (where?.queryChunks ?? []).find((c: any) => c?.constructor?.name === "Param")
     return param?.value ?? ""
   }
+  const collectParams = (node: any, out: any[] = []): any[] => {
+    if (node == null) return out
+    if (typeof node === "string" || typeof node === "number" || typeof node === "boolean") {
+      out.push(node)
+      return out
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) collectParams(item, out)
+      return out
+    }
+    if (node.constructor?.name === "Param") {
+      out.push(node.value)
+      return out
+    }
+    if (Array.isArray(node.value)) return out
+    const chunks = node.queryChunks
+    if (Array.isArray(chunks)) {
+      for (const chunk of chunks) collectParams(chunk, out)
+    }
+    return out
+  }
+  const collectSqlText = (node: any): string => {
+    if (node == null) return ""
+    if (typeof node === "string") return node
+    if (typeof node !== "object") return "?"
+    if (node.constructor?.name === "Param") return "?"
+    if (Array.isArray(node.value)) return node.value.join("")
+    if (node.queryChunks) return node.queryChunks.map(collectSqlText).join("")
+    return ""
+  }
+  const bindCodes: any[] = data.bindCodes ?? []
   return {
     query: {
       appSettings: {
@@ -88,20 +122,98 @@ function settingsDbStub(rows: Record<string, string>, data: StubData = {}) {
       mcpKeys: { findFirst: async () => data.key, findMany: async () => [] },
       incidents: { findMany: async () => data.incidents ?? [] },
     },
-    insert: () => ({
-      values: (v: any) => ({
-        onConflictDoUpdate: async ({ set }: any) => {
-          rows[v.key] = set.value
+    all: async (query: any) => {
+      const sqlText = collectSqlText(query)
+      const params = collectParams(query)
+      const key = String(params[0])
+      if (sqlText.includes("'$.d'")) {
+        const now = Number(params[1])
+        const windowStart = Number(params[3])
+        const max = Number(params[4])
+        let cur: any = null
+        try {
+          cur = rows[key] !== undefined ? JSON.parse(rows[key]) : null
+        } catch {
+          cur = null
+        }
+        if (!cur || typeof cur.s !== "number" || cur.s <= windowStart) {
+          rows[key] = JSON.stringify({ s: now, c: 1 })
+          return [{ d: 0 }]
+        }
+        if (cur.c < max) {
+          rows[key] = JSON.stringify({ s: cur.s, c: cur.c + 1 })
+          return [{ d: 0 }]
+        }
+        rows[key] = JSON.stringify({ ...cur, d: 1 })
+        return [{ d: 1 }]
+      }
+      const bucket = Number(params[1])
+      const now = Number(params[3])
+      const max = Number(params[5])
+      const lockUntil = Number(params[6])
+      let cur: any = null
+      try {
+        cur = rows[key] !== undefined ? JSON.parse(rows[key]) : null
+      } catch {
+        cur = null
+      }
+      let next: { s: number; c: number; l: number }
+      if (!cur || typeof cur.s !== "number") next = { s: bucket, c: 1, l: 0 }
+      else if (cur.l > now) next = { s: cur.s, c: cur.c, l: cur.l }
+      else if (cur.s === bucket) {
+        const c = cur.c + 1
+        next = { s: cur.s, c, l: c >= max ? lockUntil : cur.l }
+      } else next = { s: bucket, c: 1, l: 0 }
+      rows[key] = JSON.stringify(next)
+      return [{ c: next.c, l: next.l }]
+    },
+    insert: (table: any) => ({
+      values: (v: any) => {
+        const builder: any = {
+          then: (resolve: any, reject: any) => {
+            try {
+              if (table === mcpBindCodesTable) bindCodes.push(v)
+              resolve()
+            } catch (error) {
+              reject(error)
+            }
+          },
+          onConflictDoNothing: () => builder,
+          onConflictDoUpdate: async ({ set }: any) => {
+            rows[v.key] = set.value
+          },
+        }
+        return builder
+      },
+    }),
+    update: () => ({
+      set: (v: any) => ({
+        where: (where: any) => {
+          const run = async () => {
+            const [codeHash, expiresAt] = collectParams(where)
+            const matched = bindCodes.filter(
+              (c) => c.codeHash === codeHash && !c.usedAt && c.expiresAt > expiresAt,
+            )
+            for (const row of matched) Object.assign(row, v)
+            return matched.map((row) => ({ ...row }))
+          }
+          return {
+            returning: async () => run(),
+            then: (resolve: any, reject: any) =>
+              run().then((list) => resolve(list.length > 0 ? list : undefined), reject),
+          }
         },
       }),
     }),
-    update: () => ({
-      set: () => ({
-        where: async () => {},
-      }),
-    }),
-    delete: () => ({
+    delete: (table: any) => ({
       where: async (where: any) => {
+        if (table === mcpBindCodesTable) {
+          const threshold = collectParams(where)[0]
+          for (let i = bindCodes.length - 1; i >= 0; i--) {
+            if (bindCodes[i].expiresAt <= threshold) bindCodes.splice(i, 1)
+          }
+          return
+        }
         delete rows[extractKey(where)]
       },
     }),
@@ -1032,16 +1144,27 @@ describe("指令菜单按密钥档位展示", () => {
     const restore = stubFetch(calls)
     try {
       const fullKey = "opm_fullkey0000000000000000000000000000bb"
+      const bindCode = "opb_fullcode0000000000000000000000000bb"
       const rows: Record<string, string> = {}
       const db = settingsDbStub(rows, {
         channels: [telegramChannel()],
         key: { id: "k2", name: "全部密钥", tier: "full", enabled: true, keyValue: fullKey, keyHash: null },
+        bindCodes: [
+          {
+            id: "c1",
+            codeHash: await hashMcpKey(bindCode),
+            mcpKeyId: "k2",
+            expiresAt: "2999-01-01T00:00:00.000Z",
+            usedAt: null,
+            createdAt: "2026-12-12T00:00:00.000Z",
+          },
+        ],
       })
       const outcome = await handleTelegramUpdate(
         db,
         {} as CloudflareEnv,
         telegramChannel(),
-        { message: { text: `/bind ${fullKey}`, chat: { id: 777 }, from: { id: 777 } } },
+        { message: { text: `/bind ${bindCode}`, chat: { id: 777 }, from: { id: 777 } } },
         NOW,
       )
       expect(outcome?.handled && outcome.access).toBe("full")

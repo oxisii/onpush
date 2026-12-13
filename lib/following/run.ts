@@ -12,7 +12,7 @@ import { resolveFollowingChannels } from "@/lib/db/queries"
 import { generateId } from "@/lib/utils"
 import { FeedError, fetchAndParseFeed, isPrereleaseTag, type FeedItem } from "./feeds"
 import { buildRsshubUrl } from "./rsshub"
-import { redactUrlCredentials } from "@/lib/url-redact"
+import { redactUrlCredentials, redactUrlForDisplay } from "@/lib/url-redact"
 import { stripPlatformSuffix } from "./name"
 import type { RsshubConfig } from "./rsshub-config"
 
@@ -47,10 +47,11 @@ export function followingDeliveryMode(
 function buildPushPayload(following: Following, item: FeedItem, now: Date, displayUrl: string) {
   // 推送文案里的名字与列表/设置面板一致：去掉末尾平台标记（库里的存值不动）
   const followingName = stripPlatformSuffix(following.name)
+  const itemUrl = redactUrlForDisplay(item.url)
   if (following.type === "github") {
     const body = `${following.sourceLabel} 发布了新版本 ${item.title}`
       + (item.summary ? `\n${item.summary}` : "")
-      + `\n链接：${item.url}`
+      + `\n链接：${itemUrl}`
     return {
       event: "following.new",
       type: following.type,
@@ -62,7 +63,7 @@ function buildPushPayload(following: Following, item: FeedItem, now: Date, displ
       body,
       text: body,
       itemTitle: item.title,
-      url: item.url,
+      url: itemUrl,
       summary: item.summary,
       publishedAt: item.publishedAt,
       time: iso(now),
@@ -70,7 +71,7 @@ function buildPushPayload(following: Following, item: FeedItem, now: Date, displ
   }
   const body = `${followingName} 有新内容：${item.title}`
     + (item.summary ? `\n${item.summary}` : "")
-    + `\n链接：${item.url}`
+    + `\n链接：${itemUrl}`
   return {
     event: "following.new",
     type: following.type,
@@ -82,7 +83,7 @@ function buildPushPayload(following: Following, item: FeedItem, now: Date, displ
     body,
     text: body,
     itemTitle: item.title,
-    url: item.url,
+    url: itemUrl,
     summary: item.summary,
     publishedAt: item.publishedAt,
     time: iso(now),

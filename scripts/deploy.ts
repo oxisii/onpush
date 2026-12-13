@@ -128,13 +128,21 @@ const writeEnvFile = () => {
     envVariables.push(`AUTH_URL=${process.env.AUTH_URL}`);
   }
   envVariables.push(`CRON_INTERVAL_MINUTES=${resolvedCronIntervalMinutes}`);
-  fs.writeFileSync(envFilePath, envVariables.join('\n') + '\n');
+  fs.writeFileSync(envFilePath, envVariables.join('\n') + '\n', { mode: 0o600 });
+  return envFilePath;
 };
 
 const createWorkerSecrets = () => {
-  writeEnvFile();
-  run(`${wrangler} secret bulk .env`);
+  const envFilePath = writeEnvFile();
+  try {
+    run(`${wrangler} secret bulk ${envFilePath}`);
+  } finally {
+    fs.rmSync(envFilePath, { force: true });
+  }
 };
+
+export const shouldRetryWithoutCrons = (env: Record<string, string | undefined>): boolean =>
+  env.SKIP_CRON_TRIGGERS === 'true';
 
 const deployWorker = () => {
   console.log('Deploying to Cloudflare Workers...');
@@ -146,9 +154,15 @@ const deployWorker = () => {
     if (!wranglerConfig.triggers?.crons?.length) {
       throw error;
     }
-    // Workers Free allows 5 cron triggers per account. Keep the Worker
-    // deploy succeeding; WeChat sessions can still be refreshed on send.
-    console.warn('Deploy with cron triggers failed; retrying without crons.');
+    if (!shouldRetryWithoutCrons(process.env)) {
+      console.error(
+        'Deploy with cron triggers failed. Workers Free allows 5 cron triggers per account. ' +
+          'Dropping crons silently would lose monitors, heartbeat alerts and scheduled cleanup. ' +
+          'Set SKIP_CRON_TRIGGERS=true to explicitly retry without cron triggers.'
+      );
+      throw error;
+    }
+    console.warn('SKIP_CRON_TRIGGERS=true: retrying deploy without cron triggers.');
     delete wranglerConfig.triggers;
     writeWranglerConfig(wranglerConfig);
     run('pnpm exec opennextjs-cloudflare deploy --keep-vars');

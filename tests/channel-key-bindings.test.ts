@@ -4,11 +4,13 @@ import {
   BIND_MAX_FAILS,
   BIND_PENDING_TIMEOUT_MS,
   commandAllowedForTier,
+  createBindCode,
   parseBindRequest,
   timingSafeEqual,
 } from "@/lib/commands/binding"
 import { appSettings, pushHistory } from "@/lib/db/schema/push-history"
 import { channelKeyBindings } from "@/lib/db/schema/channel-key-bindings"
+import { mcpBindCodes } from "@/lib/db/schema/mcp-bind-codes"
 import { mcpKeys } from "@/lib/db/schema/mcp-keys"
 import type { PushDb } from "@/lib/push"
 
@@ -44,6 +46,7 @@ interface FakeKey {
 function makeDb(keys: FakeKey[]) {
   const settings = new Map<string, string>()
   const bindings: any[] = []
+  const bindCodes: any[] = []
   const keyRows = keys.map((k) => ({ ...k }))
   const history: any[] = []
   const db = {
@@ -96,20 +99,42 @@ function makeDb(keys: FakeKey[]) {
             },
           }
         }
+        if (table === mcpBindCodes) {
+          bindCodes.push(v)
+          return Promise.resolve()
+        }
         history.push(v)
         return Promise.resolve()
       },
     }),
     update: (table: any) => ({
-      set: (v: any) => ({
-        where: async (where: any) => {
-          if (String(table) === String(mcpKeys)) {
+      set: (v: any) => {
+        const applyKeyRows = async (where: any) => {
+          if (table === mcpKeys) {
             const id = collectParams(where)[0]
             const row = keyRows.find((k) => k.id === id)
             if (row) Object.assign(row, v)
           }
-        },
-      }),
+        }
+        const redeem = async (where: any) => {
+          if (table !== mcpBindCodes) return []
+          const [codeHash, expiresAt] = collectParams(where)
+          const matched = bindCodes.filter(
+            (c) => c.codeHash === codeHash && !c.usedAt && c.expiresAt > expiresAt,
+          )
+          for (const row of matched) Object.assign(row, v)
+          return matched.map((row) => ({ ...row }))
+        }
+        return {
+          where: (where: any) => ({
+            returning: async () => redeem(where),
+            then: (resolve: any, reject: any) =>
+              applyKeyRows(where)
+                .then(() => redeem(where))
+                .then((rows) => resolve(rows.length > 0 ? rows : undefined), reject),
+          }),
+        }
+      },
     }),
     all: async (query: any) => {
       const p = collectParams(query)
@@ -141,6 +166,10 @@ function makeDb(keys: FakeKey[]) {
         } else if (table === channelKeyBindings) {
           const i = bindings.findIndex((b) => b.id === params[0] || b.mcpKeyId === params[0])
           if (i >= 0) bindings.splice(i, 1)
+        } else if (table === mcpBindCodes) {
+          for (let i = bindCodes.length - 1; i >= 0; i--) {
+            if (bindCodes[i].expiresAt <= params[0]) bindCodes.splice(i, 1)
+          }
         }
       },
     }),
@@ -211,14 +240,15 @@ describe("恒定时间比较与档位门禁", () => {
 })
 
 describe("绑定流程", () => {
-  it("两步绑定：绑定后发送密钥，成功并回复菜单", async () => {
+  it("两步绑定：绑定后发送绑定码，成功并回复菜单", async () => {
     const { db, bindings } = makeDb(baseKeys())
     const first = makeReq(db, "绑定")
     const out1 = await processInboundText(first.req)
     expect(out1.handled).toBe(true)
-    expect(first.replies.join("\n")).toContain("请在 5 分钟内发送 MCP 密钥")
+    expect(first.replies.join("\n")).toContain("请在 5 分钟内发送绑定码")
 
-    const second = makeReq(db, PUSH_KEY)
+    const { rawCode } = await createBindCode(db, "k-push", T0.getTime())
+    const second = makeReq(db, rawCode)
     const out2 = await processInboundText(second.req)
     expect(out2.handled).toBe(true)
     expect(second.replies[0]).toContain("绑定成功")
@@ -228,28 +258,31 @@ describe("绑定流程", () => {
     expect(bindings[0].mcpKeyId).toBe("k-push")
   })
 
-  it("一步绑定：/bind 密钥 与 绑定 密钥 直接绑定", async () => {
+  it("一步绑定：/bind 绑定码 与 绑定 绑定码 直接绑定", async () => {
     const a = makeDb(baseKeys())
-    const outA = await processInboundText(makeReq(a.db, "/bind " + FULL_KEY).req)
+    const codeA = (await createBindCode(a.db, "k-full", T0.getTime())).rawCode
+    const outA = await processInboundText(makeReq(a.db, "/bind " + codeA).req)
     expect(outA.handled).toBe(true)
     expect(a.bindings).toHaveLength(1)
     expect(a.bindings[0].mcpKeyId).toBe("k-full")
 
     const b = makeDb(baseKeys())
-    const outB = await processInboundText(makeReq(b.db, "绑定 " + PUSH_KEY).req)
+    const codeB = (await createBindCode(b.db, "k-push", T0.getTime())).rawCode
+    const outB = await processInboundText(makeReq(b.db, "绑定 " + codeB).req)
     expect(outB.handled).toBe(true)
     expect(b.bindings[0].mcpKeyId).toBe("k-push")
   })
 
-  it("错误密钥不绑定，成功后清除失败计数", async () => {
+  it("错误绑定码不绑定，成功后清除失败计数", async () => {
     const { db, bindings } = makeDb(baseKeys())
     await processInboundText(makeReq(db, "绑定").req)
-    const bad = makeReq(db, "opm_wrong")
+    const bad = makeReq(db, "opb_wrong")
     const outBad = await processInboundText(bad.req)
     expect(outBad.handled).toBe(true)
-    expect(bad.replies[0]).toContain("密钥无效")
+    expect(bad.replies[0]).toContain("绑定码无效")
     expect(bindings).toHaveLength(0)
-    const good = makeReq(db, PUSH_KEY)
+    const { rawCode } = await createBindCode(db, "k-push", T0.getTime())
+    const good = makeReq(db, rawCode)
     await processInboundText(good.req)
     expect(bindings).toHaveLength(1)
   })
@@ -259,12 +292,13 @@ describe("绑定流程", () => {
     await processInboundText(makeReq(db, "绑定").req)
     let last = ""
     for (let i = 0; i < BIND_MAX_FAILS; i++) {
-      const r = makeReq(db, `opm_wrong_${i}`)
+      const r = makeReq(db, `opb_wrong_${i}`)
       await processInboundText(r.req)
       last = r.replies[0]
     }
     expect(last).toContain("锁定")
-    const after = makeReq(db, PUSH_KEY)
+    const { rawCode } = await createBindCode(db, "k-push", T0.getTime())
+    const after = makeReq(db, rawCode)
     const out = await processInboundText(after.req)
     expect(after.replies[0]).toContain("锁定")
     expect(out.handled).toBe(true)
@@ -273,7 +307,8 @@ describe("绑定流程", () => {
   it("绑定等待超时后需重新发送「绑定」", async () => {
     const { db } = makeDb(baseKeys())
     await processInboundText(makeReq(db, "绑定").req)
-    const late = makeReq(db, PUSH_KEY, "stranger", new Date(T0.getTime() + BIND_PENDING_TIMEOUT_MS + 1000))
+    const { rawCode } = await createBindCode(db, "k-push", T0.getTime())
+    const late = makeReq(db, rawCode, "stranger", new Date(T0.getTime() + BIND_PENDING_TIMEOUT_MS + 1000))
     const out = await processInboundText(late.req)
     expect(out.handled).toBe(false)
     expect(late.replies).toHaveLength(0)
@@ -287,17 +322,19 @@ describe("绑定流程", () => {
     expect(r.replies).toHaveLength(0)
   })
 
-  it("密钥消息不进推送历史原文", async () => {
+  it("绑定码消息不进推送历史原文", async () => {
     const { db, history } = makeDb(baseKeys())
-    await processInboundText(makeReq(db, "/bind " + FULL_KEY).req)
+    const { rawCode } = await createBindCode(db, "k-full", T0.getTime())
+    await processInboundText(makeReq(db, "/bind " + rawCode).req)
     const dumped = JSON.stringify(history)
-    expect(dumped).not.toContain(FULL_KEY)
+    expect(dumped).not.toContain(rawCode)
   })
 })
 
 describe("档位限制与密钥失效联动", () => {
   async function bindPush(db: PushDb) {
-    await processInboundText(makeReq(db, "/bind " + PUSH_KEY).req)
+    const { rawCode } = await createBindCode(db, "k-push", T0.getTime())
+    await processInboundText(makeReq(db, "/bind " + rawCode).req)
   }
 
   it("推送档绑定者可测试推送，越档指令被系统直接拒绝", async () => {
@@ -317,7 +354,8 @@ describe("档位限制与密钥失效联动", () => {
 
   it("全部档绑定者可用全部指令", async () => {
     const { db, settings } = makeDb(baseKeys())
-    await processInboundText(makeReq(db, "绑定 " + FULL_KEY).req)
+    const { rawCode } = await createBindCode(db, "k-full", T0.getTime())
+    await processInboundText(makeReq(db, "绑定 " + rawCode).req)
     const mute = makeReq(db, "静默 10 分钟")
     await processInboundText(mute.req)
     expect(mute.replies[0]).toContain("已全局静默")

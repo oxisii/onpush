@@ -13,6 +13,7 @@ import { computeFollowingSource, fetchInitialItems } from "@/lib/following/sourc
 import { readRsshubConfig } from "@/lib/following/rsshub-config"
 import { recordInitialItems } from "@/lib/following/run"
 import { stripPlatformSuffix } from "@/lib/following/name"
+import { redactUrlForDisplay } from "@/lib/url-redact"
 
 const createSchema = z.object({
   type: z.enum(FOLLOWING_TYPES),
@@ -101,6 +102,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         ...row,
+        sourceUrl: redactUrlForDisplay(row.sourceUrl),
+        sourceLabel: redactUrlForDisplay(row.sourceLabel),
         channels: channelRows.map((c) => ({ id: c.id, name: c.name, type: c.type })),
         initialItemCount: initial.items.length,
       },
