@@ -12,6 +12,7 @@ import { UNBOUND_TELEGRAM_MENU } from "./menu"
 export const TELEGRAM_SECRET_HEADER = "x-telegram-bot-api-secret-token"
 const SECRET_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
 const SECRET_LENGTH = 32
+const SECRET_MIN_LENGTH = 32
 
 type ChannelRow = typeof channels.$inferSelect
 
@@ -23,8 +24,9 @@ export function generateWebhookSecret(): string {
   return secret
 }
 
+/** 回调凭据必须达到随机生成密钥的长度，弱密钥直接失效，需重新设置回调轮换 */
 export function isValidSecretFormat(secret: string): boolean {
-  return /^[A-Za-z0-9_-]{1,256}$/.test(secret)
+  return new RegExp(`^[A-Za-z0-9_-]{${SECRET_MIN_LENGTH},256}$`).test(secret)
 }
 
 export function verifyWebhookSecret(expected: string, provided: string): boolean {

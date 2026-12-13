@@ -4,7 +4,8 @@ import { users } from "@/lib/db/schema";
 import { authSchema } from "@/lib/validation";
 import { eq } from "drizzle-orm";
 import { hashPassword } from "@/lib/utils";
-import { hasAnyUser } from "@/lib/profile-service";
+import { generateId } from "@/lib/utils";
+import { hasAnyUser, claimInstanceInit, releaseInstanceInit } from "@/lib/profile-service";
 
 export async function POST(request: Request) {
   const db = getDb();
@@ -29,13 +30,28 @@ export async function POST(request: Request) {
       );
     }
 
+    const userId = generateId();
+    const claimed = await claimInstanceInit(db, userId);
+    if (!claimed) {
+      return NextResponse.json(
+        { message: "注册已关闭" },
+        { status: 403 }
+      );
+    }
+
     const hashedPassword = await hashPassword(password);
 
-    await db.insert(users).values({
-      username,
-      password: hashedPassword,
-      name: username,
-    });
+    try {
+      await db.insert(users).values({
+        id: userId,
+        username,
+        password: hashedPassword,
+        name: username,
+      });
+    } catch (error) {
+      await releaseInstanceInit(db, userId).catch(() => undefined);
+      throw error;
+    }
 
     return NextResponse.json(
       { message: "注册成功" },

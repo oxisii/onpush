@@ -35,9 +35,7 @@ async function webhookEventKey(
   rawBody: string,
 ): Promise<string> {
   let eventId: string | null = null
-  if (provider === "github") {
-    eventId = headers["x-github-delivery"]
-  } else if (provider === "stripe") {
+  if (provider === "stripe") {
     eventId = typeof payload?.id === "string" && payload.id ? payload.id : null
   }
   if (!eventId) {
@@ -54,6 +52,11 @@ async function claimWebhookEvent(db: PushDb, key: string, now: Date): Promise<bo
     .onConflictDoNothing()
     .returning()
   return inserted.length > 0
+}
+
+/** 推送失败时释放认领，允许上游重投后再次处理 */
+async function releaseWebhookEvent(db: PushDb, key: string): Promise<void> {
+  await db.delete(appSettings).where(eq(appSettings.key, key))
 }
 
 export async function handleIntegrationWebhook(
@@ -115,8 +118,9 @@ export async function handleIntegrationWebhook(
     return { status: 200, body: { ignored: true } }
   }
 
+  let dedupKey: string | null = null
   if (provider === "github" || provider === "stripe") {
-    const dedupKey = await webhookEventKey(provider, integration.id, payload, headers, rawBody)
+    dedupKey = await webhookEventKey(provider, integration.id, payload, headers, rawBody)
     if (!(await claimWebhookEvent(db, dedupKey, now))) {
       console.warn(`[integrations] duplicate webhook rejected: ${provider} ${integration.id}`)
       return { status: 200, body: { duplicate: true } }
@@ -140,10 +144,12 @@ export async function handleIntegrationWebhook(
       integration.userId,
     )
     if (typeof (result as any).ok === "boolean" && !(result as any).ok) {
+      if (dedupKey) await releaseWebhookEvent(db, dedupKey).catch(() => undefined)
       return { status: 502, body: { error: (result as any).message ?? "推送失败" } }
     }
     return { status: 200, body: { ok: true, event: event.event } }
   } catch (error) {
+    if (dedupKey) await releaseWebhookEvent(db, dedupKey).catch(() => undefined)
     return {
       status: 500,
       body: { error: error instanceof Error ? error.message : "推送失败" },

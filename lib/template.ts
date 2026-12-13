@@ -55,7 +55,6 @@ export function safeInterpolate(
     data: Record<string, any>,
     fallback = ''
 ): string {
-    console.log('safeInterpolate template:', template)
     
     // 先处理函数调用
     let result = template.replace(FUNCTION_CALL_REGEX, (_, fnName, argsStr) => {
@@ -118,7 +117,6 @@ export function safeInterpolate(
         }
     })
 
-    console.log('safeInterpolate result:', result)
     return result
 }
 

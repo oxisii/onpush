@@ -9,6 +9,7 @@ import type { PushDb } from "@/lib/push"
 import { generateId } from "@/lib/utils"
 
 const RECHECK_DELAY_MS = 60_000
+const MAX_SWEEP_PER_RUN = 50
 
 function formatDuration(seconds: number) {
   if (seconds < 60) return `${seconds} 秒`
@@ -139,11 +140,11 @@ export async function recordCheck(
   await db.update(monitors).set(updates).where(eq(monitors.id, monitor.id))
 }
 
-/** 每 5 分钟一轮：跑到期的监控检查 + 证书/域名到期检查 */
+/** 每 5 分钟一轮：跑到期的监控检查 + 证书/域名到期检查，单轮限量 */
 export async function runMonitorSweep(db: PushDb, now = new Date()) {
-  const active = await db.query.monitors.findMany({
+  const active = (await db.query.monitors.findMany({
     where: eq(monitors.isActive, true),
-  })
+  })).slice(0, MAX_SWEEP_PER_RUN)
   for (const monitor of active) {
     try {
       const due =
@@ -165,16 +166,16 @@ export async function runMonitorSweep(db: PushDb, now = new Date()) {
   }
 }
 
-/** 每分钟一轮：复查 pending 监控 */
+/** 每分钟一轮：复查 pending 监控，单轮限量 */
 export async function runPendingRechecks(db: PushDb, now = new Date()) {
-  const pending = await db.query.monitors.findMany({
+  const pending = (await db.query.monitors.findMany({
     where: and(
       eq(monitors.isActive, true),
       eq(monitors.status, "pending"),
       isNotNull(monitors.pendingRecheckAt),
       lte(monitors.pendingRecheckAt, iso(now)),
     ),
-  })
+  })).slice(0, MAX_SWEEP_PER_RUN)
   for (const monitor of pending) {
     try {
       const result = await runCheck(monitor)

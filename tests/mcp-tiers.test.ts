@@ -17,18 +17,18 @@ function registeredTools(tier: McpKeyTier): string[] {
 }
 
 describe("MCP 两档权限门槛", () => {
-  it("push 档只注册推送类工具（推送 + 只读列表）", () => {
+  it("push 档只注册推送与最小监控列表工具", () => {
     expect(registeredTools("push")).toEqual([
       "send_push",
       "list_channels",
       "list_monitors",
-      "get_monitor_status",
     ])
   })
 
   it("push 档看不到关注、接口、计划、集成等 full 档工具", () => {
     const names = registeredTools("push")
     const fullOnly = [
+      "get_monitor_status",
       "list_followings",
       "get_following",
       "create_following",

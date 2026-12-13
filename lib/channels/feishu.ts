@@ -93,14 +93,14 @@ export class FeishuChannel extends BaseChannel {
       message.sign = await generateBotSign(secret, timestamp)
     }
 
-    console.log('sendFeishuMessage message:', message)
 
     validateOutboundPlatformUrl("feishu", webhook)
 
-    const response = await postChannelJson(webhook, message, async (res) => {
-      const data = await res.json() as { code: number, msg: string }
-      return `飞书消息推送失败: ${data.msg}`
-    })
+    const response = await postChannelJson(
+      webhook,
+      message,
+      (_text, status) => `飞书消息推送失败: HTTP ${status}`,
+    )
 
     return response
   }

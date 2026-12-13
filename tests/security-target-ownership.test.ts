@@ -46,6 +46,7 @@ vi.mock("@/lib/db", () => ({
       },
       appSettings: { findFirst: async () => undefined },
     },
+    all: async () => [],
     insert: () => ({
       values: (v: any) => {
         state.inserted.push(v)

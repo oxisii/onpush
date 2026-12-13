@@ -5,12 +5,19 @@ import {
   buildBarkPayload,
   pushBarkPayload,
 } from "@/lib/bark-compat"
+import { readRequestBodyLimited, HttpBodyLimitError } from "@/lib/http-body"
+
+const BARK_BODY_LIMIT_BYTES = 64 * 1024
 
 export async function POST(request: Request) {
   let fields: Record<string, any>
   try {
-    fields = (await request.json()) as Record<string, any>
-  } catch {
+    const raw = await readRequestBodyLimited(request, BARK_BODY_LIMIT_BYTES)
+    fields = raw ? (JSON.parse(raw) as Record<string, any>) : {}
+  } catch (error) {
+    if (error instanceof HttpBodyLimitError) {
+      return barkErrorResponse(413, "请求体过大")
+    }
     return barkErrorResponse(400, "请求体不是合法 JSON")
   }
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) {

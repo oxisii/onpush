@@ -72,13 +72,28 @@ const monitorPatchSchema = z.object({
   isActive: z.boolean().optional(),
 })
 
+/** push 档只给最小状态字段：不含 targetId、检查诊断与故障摘要 */
+function monitorMinimalSummary(m: Monitor) {
+  return {
+    id: m.id,
+    name: m.name,
+    type: m.type,
+    status: m.status,
+    isActive: m.isActive,
+    intervalMinutes: m.intervalMinutes,
+  }
+}
+
 export function registerMonitorListTools(server: McpServer, ctx: McpContext) {
-  const { db, ownerId } = ctx
+  const { db, ownerId, tier } = ctx
 
   server.registerTool(
     "list_monitors",
     {
-      description: "列出监控及其状态（可用率、最近一次检查）",
+      description:
+        ctx.tier === "full"
+          ? "列出监控及其状态（可用率、最近一次检查）"
+          : "列出监控的基本状态（名称、类型、启停）",
       inputSchema: {},
     },
     async () => {
@@ -86,9 +101,14 @@ export function registerMonitorListTools(server: McpServer, ctx: McpContext) {
         where: eq(monitors.userId, ownerId),
         orderBy: [desc(monitors.createdAt)],
       })
+      if (tier !== "full") {
+        return ok(list.map((m) => monitorMinimalSummary(m)))
+      }
       return ok(await Promise.all(list.map((m) => monitorSummary(db, m))))
     },
   )
+
+  if (tier !== "full") return
 
   server.registerTool(
     "get_monitor_status",

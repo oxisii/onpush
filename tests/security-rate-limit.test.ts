@@ -199,12 +199,17 @@ describe("F14 MCP 与心跳入口 429", () => {
   it("心跳入口超限返回 429", async () => {
     const { db } = rateLimitDb()
     ;(db as any).query = {
-      heartbeats: { findFirst: async () => ({ id: "hb1", userId: "u1" }) },
+      heartbeats: { findFirst: async () => ({ id: "hb1", userId: "u1", cron: "*/5 * * * *" }) },
     }
+    ;(db as any).update = () => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => [],
+          then: async (resolve: any) => resolve(undefined),
+        }),
+      }),
+    })
     vi.doMock("@/lib/db", () => ({ getDb: () => db }))
-    vi.doMock("@/lib/monitors/heartbeats", () => ({
-      pingHeartbeat: async () => true,
-    }))
     vi.resetModules()
     const { GET: heartbeatGet } = await import("@/app/api/heartbeat/[id]/route")
     for (let i = 0; i < 30; i++) {
@@ -219,6 +224,5 @@ describe("F14 MCP 与心跳入口 429", () => {
     expect(over.status).toBe(429)
     vi.resetModules()
     vi.doUnmock("@/lib/db")
-    vi.doUnmock("@/lib/monitors/heartbeats")
   })
 })

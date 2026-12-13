@@ -88,11 +88,11 @@ export async function pushBarkPayload(
       ip: request.headers.get("cf-connecting-ip"),
       userAgent: request.headers.get("user-agent"),
     })
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       status: 500,
-      message: error instanceof Error ? error.message : "推送失败",
+      message: "推送失败",
     }
   }
 }

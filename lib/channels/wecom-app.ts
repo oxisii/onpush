@@ -1,5 +1,6 @@
 import { BaseChannel, ChannelConfig, SendMessageOptions } from "./base"
-import { outboundFetch, validateOutboundPlatformUrl } from "@/lib/outbound"
+import { fetchChannelJsonBudget } from "./shared"
+import { validateOutboundPlatformUrl } from "@/lib/outbound"
 
 interface WecomAppMessage {
   msgtype: string
@@ -59,20 +60,20 @@ export class WecomAppChannel extends BaseChannel {
       throw new Error("缺少必要的配置信息")
     }
     
-    console.log('sendWecomAppMessage message:', message)
 
     validateOutboundPlatformUrl("wecom", `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${corpId}&corpsecret=${secret}`)
-    const tokenResponse = await outboundFetch(
-      `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${corpId}&corpsecret=${secret}`
+    const { data: tokenData } = await fetchChannelJsonBudget(
+      `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${corpId}&corpsecret=${secret}`,
+      {},
     )
-    const tokenData = await tokenResponse.json() as { access_token: string, errcode: number, errmsg: string }
-    
-    if (!tokenResponse.ok || !tokenData.access_token) {
-      throw new Error(`获取访问令牌失败: ${tokenData.errmsg}`)
+    const token = tokenData as { access_token: string, errcode: number, errmsg: string }
+
+    if (!token.access_token) {
+      throw new Error(`获取访问令牌失败: ${token.errcode}`)
     }
 
-    const response = await outboundFetch(
-      `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${tokenData.access_token}`,
+    const { response, data } = await fetchChannelJsonBudget(
+      `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${token.access_token}`,
       {
         method: 'POST',
         headers: {
@@ -83,12 +84,12 @@ export class WecomAppChannel extends BaseChannel {
           agentid: parseInt(agentId),
           touser: message.touser || "@all",
         }),
-      }
+      },
     )
 
-    const data = await response.json() as { errcode: number, errmsg: string }
-    if (data.errcode !== 0) {
-      throw new Error(`企业微信应用消息推送失败: ${data.errmsg}`)
+    const parsed = data as { errcode: number, errmsg: string }
+    if (parsed.errcode !== 0) {
+      throw new Error(`企业微信应用消息推送失败: ${parsed.errcode}`)
     }
 
     return response

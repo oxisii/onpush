@@ -1,11 +1,40 @@
 import { eq } from "drizzle-orm"
 import { monitors, type Monitor } from "@/lib/db/schema/monitors"
 import type { PushDb } from "@/lib/push"
+import { readBodyLimited } from "@/lib/http-body"
 import { iso, notify } from "./notify"
 import { withResponseTimeout } from "./checks"
 
 const EXPIRY_CHECK_INTERVAL_MS = 24 * 60 * 60_000
 const EXPIRY_WARN_DAYS = 30
+const EXPIRY_UPSTREAM_TIMEOUT_MS = 10_000
+const EXPIRY_BODY_LIMIT_BYTES = 256 * 1024
+
+/** deadline 内未读完的响应体主动取消并报错 */
+async function readBodyWithinSignal(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
+  return Promise.race([
+    readBodyLimited(response, maxBytes),
+    new Promise<never>((_, reject) => {
+      if (signal.aborted) {
+        response.body?.cancel().catch(() => undefined)
+        reject(new Error("expiry_response_timeout"))
+        return
+      }
+      signal.addEventListener(
+        "abort",
+        () => {
+          response.body?.cancel().catch(() => undefined)
+          reject(new Error("expiry_response_timeout"))
+        },
+        { once: true },
+      )
+    }),
+  ])
+}
 
 export async function checkMonitorExpiry(db: PushDb, monitor: Monitor, now: Date) {
   const lastExpiryCheck = monitor.expiryCheckedAt ? new Date(monitor.expiryCheckedAt).getTime() : 0
@@ -61,17 +90,19 @@ export async function checkMonitorExpiry(db: PushDb, monitor: Monitor, now: Date
   }
 }
 
-/** 证书到期（天），失败返回 null。优先 crt.sh JSON。 */
+/** 证书到期（天），失败返回 null。优先 crt.sh JSON。deadline 覆盖整包读取 */
 async function fetchCertExpiryDays(hostname: string): Promise<number | null> {
   try {
-    const response = await withResponseTimeout(10000, (signal) =>
-      fetch(
+    const certs = await withResponseTimeout(EXPIRY_UPSTREAM_TIMEOUT_MS, async (signal) => {
+      const response = await fetch(
         `https://crt.sh/?q=${encodeURIComponent(hostname)}&output=json`,
         { headers: { accept: "application/json" }, signal },
-      ),
-    )
-    if (!response.ok) return null
-    const certs = (await response.json()) as any[]
+      )
+      if (!response.ok) return null
+      const text = await readBodyWithinSignal(response, EXPIRY_BODY_LIMIT_BYTES, signal)
+      return JSON.parse(text) as any[]
+    })
+    if (certs === null) return null
     if (!Array.isArray(certs) || certs.length === 0) return null
     const now = Date.now()
     const valid = certs.filter((c) => c?.not_before && new Date(c.not_before).getTime() <= now)
@@ -89,19 +120,21 @@ async function fetchCertExpiryDays(hostname: string): Promise<number | null> {
   }
 }
 
-/** 域名到期（天），失败返回 null。走 RDAP（rdap.org）。 */
+/** 域名到期（天），失败返回 null。走 RDAP（rdap.org）。deadline 覆盖整包读取 */
 async function fetchDomainExpiryDays(hostname: string): Promise<number | null> {
   try {
-    const domain = hostname.replace(/^\*\./, "").split(".").slice(-2).join(".")
-    if (!domain.includes(".")) return null
-    const response = await withResponseTimeout(10000, (signal) =>
-      fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
+    const data = await withResponseTimeout(EXPIRY_UPSTREAM_TIMEOUT_MS, async (signal) => {
+      const domain = hostname.replace(/^\*\./, "").split(".").slice(-2).join(".")
+      if (!domain.includes(".")) return null
+      const response = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
         headers: { accept: "application/rdap+json, application/json" },
         signal,
-      }),
-    )
-    if (!response.ok) return null
-    const data = (await response.json()) as any
+      })
+      if (!response.ok) return null
+      const text = await readBodyWithinSignal(response, EXPIRY_BODY_LIMIT_BYTES, signal)
+      return JSON.parse(text) as any
+    })
+    if (data === null) return null
     const expiration = Array.isArray(data?.events)
       ? data.events.find((e: any) => e?.eventAction === "expiration")
       : null

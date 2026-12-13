@@ -58,6 +58,7 @@ pnpm run preview
 | `AUTH_SECRET` | Session 加密密钥 |
 | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | GitHub OAuth |
 | `DISABLE_REGISTER` | 设为 `true` 可关闭注册 |
+| `GITHUB_INIT_ALLOWED_ID` | 可选，空库首次 GitHub 登录初始化仅允许该 GitHub 账号 ID |
 | `AUTH_TRUST_HOST` | Workers 部署建议为 `true`（见 `wrangler.example.jsonc` 的 `vars`） |
 | `CRON_INTERVAL_MINUTES` | 可选，cron 触发频率（分钟）。合法值限整除 60 的分钟数：1/2/3/4/5/6/10/12/15/20/30/60；未设置或非法时回落为 5（触发器 `*/5 * * * *`，60 时为每小时整点 `0 * * * *`）。部署脚本据此生成 wrangler 触发器并注入 Worker 环境变量，Worker 运行时据此确定系统 tick、系统设置里任务间隔下限跟着 tick 走；修改后必须重新部署才生效 |
 
@@ -107,6 +108,7 @@ pnpm dlx tsx scripts/deploy.ts
 | `D1_DATABASE_NAME` | 否 | 未设置时默认 `onpush` |
 | `PROJECT_NAME` | 否 | 未设置时默认 `onpush`（Worker 服务名） |
 | `DISABLE_REGISTER` | 否 | 设为 `true` 关闭注册 |
+| `GITHUB_INIT_ALLOWED_ID` | 否 | 空库首次 GitHub 登录初始化仅允许该 GitHub 账号 ID |
 | `CRON_INTERVAL_MINUTES` | 否 | cron 触发频率（分钟），合法值同上表，未设置或非法回落 5；改完需重新部署生效 |
 
 工作流会先执行 `next build` 做类型与编译检查，再运行 `scripts/deploy.ts` 完成 D1 迁移、Secret 同步与 OpenNext 部署。

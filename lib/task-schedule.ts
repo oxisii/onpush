@@ -1,4 +1,4 @@
-import { eq, like } from "drizzle-orm"
+import { eq, like, sql } from "drizzle-orm"
 import { appSettings } from "@/lib/db/schema/push-history"
 import type { PushDb } from "@/lib/push"
 
@@ -123,6 +123,27 @@ export async function markTaskRan(db: PushDb, task: string, now: Date): Promise<
     .insert(appSettings)
     .values({ key: taskLastRunSettingKey(task), value: iso, updatedAt: iso })
     .onConflictDoUpdate({ target: appSettings.key, set: { value: iso, updatedAt: iso } })
+}
+
+/** 原子认领本轮任务：上次运行未到间隔则不认领，多个实例并发只有一个执行 */
+export async function claimTaskRun(
+  db: PushDb,
+  task: string,
+  intervalMinutes: number,
+  now: Date,
+): Promise<boolean> {
+  const iso = now.toISOString()
+  const dueBefore = new Date(now.getTime() - intervalMinutes * 60_000).toISOString()
+  const rows = await db.all<{ key: string }>(sql`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (${taskLastRunSettingKey(task)}, ${iso}, ${iso})
+    ON CONFLICT (key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+    WHERE app_settings.value <= ${dueBefore}
+    RETURNING key
+  `)
+  return rows.length > 0
 }
 
 export function taskIntervalOptions(tickMinutes: number): number[] {

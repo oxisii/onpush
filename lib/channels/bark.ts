@@ -213,7 +213,6 @@ export class BarkChannel extends BaseChannel {
   ): Promise<Response> {
     const webhook = requireWebhook(options, "缺少 Bark 服务器地址")
 
-    console.log('sendBarkMessage message:', message)
 
     // 准备POST请求的数据
     const postData: Record<string, any> = {
@@ -244,10 +243,11 @@ export class BarkChannel extends BaseChannel {
     if (message.action && message.action !== "default") postData.action = message.action
 
     try {
-      const response = await postChannelJson(webhook, postData, async (res) => {
-        const text = await res.text();
-        return `Bark 消息推送失败: ${text}`;
-      });
+      const response = await postChannelJson(
+        webhook,
+        postData,
+        (_text, status) => `Bark 消息推送失败: HTTP ${status}`,
+      );
 
       console.log('sendBarkMessage response status:', response.status);
 

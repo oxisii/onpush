@@ -8,6 +8,7 @@ declare global {
     AUTH_GITHUB_ID: string;
     AUTH_GITHUB_SECRET: string;
     DISABLE_REGISTER: string;
+    GITHUB_INIT_ALLOWED_ID?: string;
     AUTH_TRUST_HOST: string;
     WEIXIN_CHANNEL_VERSION?: string;
     WEIXIN_APP_ID?: string;
