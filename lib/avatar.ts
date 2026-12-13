@@ -49,10 +49,25 @@ const COLORS = [
 
 export const AVATAR_MAX_CHARS = 400 * 1024
 
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024
+
+export const AVATAR_SIZE = 256
+
+export const AVATAR_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"]
+
+export function isAvatarMimeType(type: string): boolean {
+  return AVATAR_MIME_TYPES.includes(type)
+}
+
+export function avatarCropRect(width: number, height: number): { sx: number; sy: number; size: number } {
+  const size = Math.max(1, Math.round(Math.min(width, height)))
+  return { sx: Math.round((width - size) / 2), sy: Math.round((height - size) / 2), size }
+}
+
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]*={0,2})$/
 
 export function parseAvatarDataUrl(image: string): { ok: true; dataUrl: string } | { ok: false; error: string } {
-  if (image.length > AVATAR_MAX_CHARS) return { ok: false, error: "图片过大，请控制在 400KB 以内" }
+  if (image.length > AVATAR_MAX_CHARS) return { ok: false, error: "图片过大，请换一张" }
   const match = DATA_URL_RE.exec(image)
   if (!match) {
     if (/^data:image\/(png|jpeg|webp);base64,/.test(image)) return { ok: false, error: "图片数据无效" }
