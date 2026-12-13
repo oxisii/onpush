@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm"
 import type { PushDb } from "@/lib/push"
 import { recordPushHistory } from "@/lib/push-history"
 import { isOwnerUser } from "@/lib/owner"
+import { mcpKeys } from "@/lib/db/schema/mcp-keys"
 import type { McpKeyTier } from "@/lib/db/schema/mcp-keys"
 import { classifyCommandWithAi, type AiLike } from "./ai"
 import {
@@ -13,9 +15,9 @@ import {
   isBindLocked,
   isChannelBindLocked,
   parseBindRequest,
-  recordBindFailure,
+  redeemBindCode,
+  reserveBindAttempt,
   startBindPending,
-  verifyMcpKeyConstantTime,
 } from "./binding"
 import { collectAiCommandContext } from "./context"
 import {
@@ -170,32 +172,35 @@ async function processBindFlow(
       return { handled: true, command: "bind", reply, access }
     }
     await startBindPending(req.db, channelId, senderId, nowMs)
-    const reply = "已开始绑定，请在 5 分钟内发送 MCP 密钥完成绑定"
+    const reply = "已开始绑定，请在 5 分钟内发送绑定码完成绑定"
     await req.reply(reply).catch(() => {})
     await recordCommandHistory(req.db, req, "bind", reply, true)
     return { handled: true, command: "bind", reply, access }
   }
 
-  const keyText = bindRequest?.kind === "key" ? bindRequest.key : pending ? req.text.trim() : null
-  if (!keyText) {
+  const codeText = bindRequest?.kind === "key" ? bindRequest.key : pending ? req.text.trim() : null
+  if (!codeText) {
     return { handled: false, reason: "not_bound" }
   }
 
-  if (
-    (await isBindLocked(req.db, channelId, senderId, nowMs)) ||
-    (await isChannelBindLocked(req.db, channelId, nowMs))
-  ) {
-    const reply = "密钥错误次数过多，绑定已锁定 10 分钟"
+  const reserved = await reserveBindAttempt(req.db, channelId, senderId, nowMs)
+  if (reserved.locked) {
+    const reply = "绑定码错误次数过多，绑定已锁定 10 分钟"
     await req.reply(reply).catch(() => {})
     return { handled: true, command: "bind", reply, access }
   }
 
-  const key = await verifyMcpKeyConstantTime(req.db, keyText)
-  if (!key) {
-    const { locked, remaining } = await recordBindFailure(req.db, channelId, senderId, nowMs)
-    const reply = locked
-      ? "密钥错误次数过多，绑定已锁定 10 分钟"
-      : `密钥无效，还可尝试 ${remaining} 次`
+  const redeemed = await redeemBindCode(req.db, codeText, nowMs)
+  if (!redeemed) {
+    const reply = `绑定码无效，还可尝试 ${reserved.remaining} 次`
+    await req.reply(reply).catch(() => {})
+    await recordCommandHistory(req.db, req, "bind", reply, false)
+    return { handled: true, command: "bind", reply, access }
+  }
+
+  const key = await req.db.query.mcpKeys.findFirst({ where: eq(mcpKeys.id, redeemed.mcpKeyId) })
+  if (!key || !key.enabled) {
+    const reply = `绑定码无效，还可尝试 ${reserved.remaining} 次`
     await req.reply(reply).catch(() => {})
     await recordCommandHistory(req.db, req, "bind", reply, false)
     return { handled: true, command: "bind", reply, access }

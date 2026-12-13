@@ -35,7 +35,9 @@ export async function verifyMcpKey(db: PushDb, key: string): Promise<McpKey | nu
   const hash = await hashMcpKey(trimmed)
   let row = await db.query.mcpKeys.findFirst({ where: eq(mcpKeys.keyHash, hash) })
   if (!row) {
-    row = await db.query.mcpKeys.findFirst({ where: eq(mcpKeys.keyValue, trimmed) })
+    row = await db.query.mcpKeys.findFirst({
+      where: and(eq(mcpKeys.keyValue, trimmed), isNull(mcpKeys.keyHash)),
+    })
   }
   if (!row) return null
   const stored = row.keyHash ?? (row.keyValue ? await hashMcpKey(row.keyValue) : "")

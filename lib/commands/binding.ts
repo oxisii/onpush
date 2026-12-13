@@ -1,8 +1,10 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm"
+import { customAlphabet } from "nanoid"
 import { appSettings } from "@/lib/db/schema/push-history"
 import { channelKeyBindings } from "@/lib/db/schema/channel-key-bindings"
 import { mcpKeys, type McpKey, type McpKeyTier } from "@/lib/db/schema/mcp-keys"
-import { verifyMcpKey } from "@/lib/mcp/keys"
+import { mcpBindCodes } from "@/lib/db/schema/mcp-bind-codes"
+import { hashMcpKey, verifyMcpKey } from "@/lib/mcp/keys"
 import type { PushDb } from "@/lib/push"
 import { generateId } from "@/lib/utils"
 import type { CommandName } from "./parser"
@@ -12,6 +14,7 @@ export const BIND_MAX_FAILS = 5
 export const BIND_CHANNEL_FAILS_MAX = 20
 export const BIND_FAIL_WINDOW_MS = 10 * 60_000
 export const BIND_LOCK_MS = 10 * 60_000
+export const BIND_CODE_TTL_MS = 10 * 60_000
 
 function pendingKey(channelId: string, senderId: string): string {
   return `bind_pending.${channelId}.${senderId}`
@@ -58,8 +61,6 @@ export async function timingSafeEqual(a: string, b: string): Promise<boolean> {
   for (let i = 0; i < ha.length; i++) diff |= ha[i] ^ hb[i]
   return diff === 0
 }
-
-export const verifyMcpKeyConstantTime = verifyMcpKey
 
 interface ChannelKeyBindingInfo {
   binding: typeof channelKeyBindings.$inferSelect
@@ -213,6 +214,52 @@ export async function recordBindFailure(
   const sender = await consumeBindFailCount(db, failKey(channelId, senderId), BIND_MAX_FAILS, now)
   const channel = await consumeBindFailCount(db, channelFailKey(channelId), BIND_CHANNEL_FAILS_MAX, now)
   return { locked: sender.locked || channel.locked, remaining: sender.remaining }
+}
+
+export const reserveBindAttempt = recordBindFailure
+
+const codeAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+const genCodeBody = customAlphabet(codeAlphabet, 32)
+
+export async function createBindCode(
+  db: PushDb,
+  mcpKeyId: string,
+  now = Date.now(),
+): Promise<{ rawCode: string; expiresAt: string }> {
+  const rawCode = `opb_${genCodeBody()}`
+  const expiresAt = new Date(now + BIND_CODE_TTL_MS).toISOString()
+  await db.delete(mcpBindCodes).where(lt(mcpBindCodes.expiresAt, new Date(now).toISOString()))
+  await db.insert(mcpBindCodes).values({
+    id: generateId(),
+    codeHash: await hashMcpKey(rawCode),
+    mcpKeyId,
+    expiresAt,
+    usedAt: null,
+    createdAt: new Date(now).toISOString(),
+  })
+  return { rawCode, expiresAt }
+}
+
+export async function redeemBindCode(
+  db: PushDb,
+  rawCode: string,
+  now = Date.now(),
+): Promise<{ mcpKeyId: string } | null> {
+  const trimmed = rawCode.trim()
+  if (!trimmed) return null
+  const rows = await db
+    .update(mcpBindCodes)
+    .set({ usedAt: new Date(now).toISOString() })
+    .where(
+      and(
+        eq(mcpBindCodes.codeHash, await hashMcpKey(trimmed)),
+        isNull(mcpBindCodes.usedAt),
+        gt(mcpBindCodes.expiresAt, new Date(now).toISOString()),
+      ),
+    )
+    .returning()
+  const row = rows?.[0]
+  return row ? { mcpKeyId: row.mcpKeyId } : null
 }
 
 export async function clearBindFailures(db: PushDb, channelId: string, senderId: string): Promise<void> {

@@ -19,24 +19,18 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Workers
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
-      AUTH_GITHUB_ID: ${{ secrets.AUTH_GITHUB_ID }}
-      AUTH_GITHUB_SECRET: ${{ secrets.AUTH_GITHUB_SECRET }}
-      DISABLE_REGISTER: ${{ secrets.DISABLE_REGISTER }}
-      AUTH_URL: ${{ secrets.AUTH_URL }}
-      # RSSHub 实例配置（可选）：设为 Worker secret；未配置时 RSSHub 目标保持禁用
-      RSSHUB_BASE_URL: ${{ secrets.RSSHUB_BASE_URL }}
-      RSSHUB_ACCESS_KEY: ${{ secrets.RSSHUB_ACCESS_KEY }}
-      CRON_INTERVAL_MINUTES: ${{ secrets.CRON_INTERVAL_MINUTES }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Validate secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          AUTH_GITHUB_ID: ${{ secrets.AUTH_GITHUB_ID }}
+          AUTH_GITHUB_SECRET: ${{ secrets.AUTH_GITHUB_SECRET }}
         run: |
           set -euo pipefail
           missing=0
@@ -66,11 +60,11 @@ jobs:
           fi
           echo "Worker and D1 names written to GITHUB_ENV for deploy step."
 
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@d882d12c64e032187b2edb46d3a0d003b7a43598 # v2.4.0
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -82,4 +76,16 @@ jobs:
         run: pnpm exec next build
 
       - name: Deploy via scripts/deploy.ts
-        run: pnpm dlx tsx scripts/deploy.ts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          AUTH_GITHUB_ID: ${{ secrets.AUTH_GITHUB_ID }}
+          AUTH_GITHUB_SECRET: ${{ secrets.AUTH_GITHUB_SECRET }}
+          DISABLE_REGISTER: ${{ secrets.DISABLE_REGISTER }}
+          AUTH_URL: ${{ secrets.AUTH_URL }}
+          # RSSHub 实例配置（可选）：设为 Worker secret；未配置时 RSSHub 目标保持禁用
+          RSSHUB_BASE_URL: ${{ secrets.RSSHUB_BASE_URL }}
+          RSSHUB_ACCESS_KEY: ${{ secrets.RSSHUB_ACCESS_KEY }}
+          CRON_INTERVAL_MINUTES: ${{ secrets.CRON_INTERVAL_MINUTES }}
+        run: pnpm exec tsx scripts/deploy.ts

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { appSettings } from "@/lib/db/schema/push-history"
 import type { PushDb } from "@/lib/push"
 
@@ -277,19 +277,29 @@ export async function recordInbound(
 }
 
 export async function isRateLimited(db: PushDb, channelId: string, now = Date.now()): Promise<boolean> {
-  const raw = await readSetting(db, rateLimitKey(channelId))
-  let stamps: number[] = []
+  const key = rateLimitKey(channelId)
+  const windowStart = now - RATE_LIMIT_WINDOW_MS
   try {
-    const parsed = raw ? JSON.parse(raw) : []
-    if (Array.isArray(parsed)) stamps = parsed.filter((n) => typeof n === "number")
-  } catch {
-    stamps = []
+    const rows = await db.all<{ d: number }>(sql`
+      INSERT INTO app_settings (key, value, updated_at)
+      VALUES (${key}, json_object('s', ${now}, 'c', 1), ${new Date(now).toISOString()})
+      ON CONFLICT (key) DO UPDATE SET
+        value = CASE
+          WHEN json_extract(app_settings.value, '$.s') > ${windowStart}
+            AND json_extract(app_settings.value, '$.c') < ${RATE_LIMIT_MAX}
+            THEN json_set(app_settings.value, '$.c', json_extract(app_settings.value, '$.c') + 1)
+          WHEN json_extract(app_settings.value, '$.s') > ${windowStart}
+            THEN json_set(app_settings.value, '$.d', 1)
+          ELSE json_object('s', ${now}, 'c', 1)
+        END,
+        updated_at = excluded.updated_at
+      RETURNING json_extract(value, '$.d') AS d
+    `)
+    return Number(rows[0]?.d ?? 0) === 1
+  } catch (error) {
+    console.warn("[commands] rate limit check failed", error)
+    return false
   }
-  const recent = stamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS)
-  if (recent.length >= RATE_LIMIT_MAX) return true
-  recent.push(now)
-  await writeSetting(db, rateLimitKey(channelId), JSON.stringify(recent))
-  return false
 }
 
 type UnknownMenuMap = Record<string, string>

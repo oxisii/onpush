@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { processInboundText } from "@/lib/commands/engine"
-import { parseBindRequest } from "@/lib/commands/binding"
+import { createBindCode, parseBindRequest } from "@/lib/commands/binding"
 import { helpText, parseCommand } from "@/lib/commands/parser"
 import { appSettings } from "@/lib/db/schema/push-history"
 import { channelKeyBindings } from "@/lib/db/schema/channel-key-bindings"
+import { mcpBindCodes } from "@/lib/db/schema/mcp-bind-codes"
 import { handleTelegramUpdate, type TelegramUpdate } from "@/lib/telegram/inbound"
 import {
   TELEGRAM_COMMAND_MENU,
@@ -51,6 +52,7 @@ interface FakeKey {
 
 function makeDb(seeded: Array<{ senderId: string; mcpKeyId: string }> = []) {
   const settings = new Map<string, string>()
+  const bindCodes: any[] = []
   const bindings: any[] = seeded.map((row) => ({
     id: `b-${row.senderId}`,
     channelId: "shared",
@@ -111,11 +113,33 @@ function makeDb(seeded: Array<{ senderId: string; mcpKeyId: string }> = []) {
             },
           }
         }
+        if (table === mcpBindCodes) {
+          bindCodes.push(v)
+          return Promise.resolve()
+        }
         history.push(v)
         return Promise.resolve()
       },
     }),
-    update: () => ({ set: () => ({ where: async () => {} }) }),
+    update: () => ({
+      set: (v: any) => ({
+        where: (where: any) => {
+          const [codeHash, expiresAt] = collectParams(where)
+          const matched = bindCodes.filter(
+            (c) => c.codeHash === codeHash && !c.usedAt && c.expiresAt > expiresAt,
+          )
+          const run = async () => {
+            for (const row of matched) Object.assign(row, v)
+            return matched.map((row) => ({ ...row }))
+          }
+          return {
+            returning: async () => run(),
+            then: (resolve: any, reject: any) =>
+              run().then((rows) => resolve(rows.length > 0 ? rows : undefined), reject),
+          }
+        },
+      }),
+    }),
     all: async (query: any) => {
       const p = collectParams(query)
       const key = String(p[0])
@@ -142,6 +166,10 @@ function makeDb(seeded: Array<{ senderId: string; mcpKeyId: string }> = []) {
         else if (table === channelKeyBindings) {
           const i = bindings.findIndex((b) => b.id === params[0] || b.mcpKeyId === params[0])
           if (i >= 0) bindings.splice(i, 1)
+        } else if (table === mcpBindCodes) {
+          for (let i = bindCodes.length - 1; i >= 0; i--) {
+            if (bindCodes[i].expiresAt <= params[0]) bindCodes.splice(i, 1)
+          }
         }
       },
     }),
@@ -186,6 +214,8 @@ interface ExecCase {
   form: string
   text: string
   expect: string
+  keyId?: string
+  bindWord?: string
 }
 
 const EXEC_CASES: ExecCase[] = [
@@ -209,8 +239,8 @@ const EXEC_CASES: ExecCase[] = [
   { command: "resume", form: "英文斜杠", text: "/resume", expect: "已解除静默" },
   { command: "bind", form: "缺参", text: "/bind", expect: "已开始绑定" },
   { command: "bind", form: "中文缺参", text: "绑定", expect: "已开始绑定" },
-  { command: "bind", form: "带参", text: `/bind ${FULL_KEY}`, expect: "绑定成功" },
-  { command: "bind", form: "中文带参", text: `绑定 ${PUSH_KEY}`, expect: "绑定成功" },
+  { command: "bind", form: "带参", text: "", keyId: "k-full", bindWord: "/bind", expect: "绑定成功" },
+  { command: "bind", form: "中文带参", text: "", keyId: "k-push", bindWord: "绑定", expect: "绑定成功" },
 ]
 
 const PUSH_ALLOWED = new Set(["help", "test", "bind"])
@@ -249,6 +279,10 @@ describe("指令矩阵：形式 × 身份", () => {
     it(`${identity.label}：全部指令 × 全部形式都有确定回复`, async () => {
       for (const [index, entry] of EXEC_CASES.entries()) {
         const { db } = makeDb(identity.seed)
+        const nowMs = Date.UTC(2026, 11, 13, 10, index * 2)
+        const text = entry.keyId
+          ? `${entry.bindWord} ${(await createBindCode(db, entry.keyId, nowMs)).rawCode}`
+          : entry.text
         const replies: string[] = []
         const outcome = await processInboundText({
           db,
@@ -259,11 +293,11 @@ describe("指令矩阵：形式 × 身份", () => {
           senderChatId: identity.senderId,
           boundRecipientId: OWNER_CHAT,
           languageCode: "zh-CN",
-          text: entry.text,
+          text,
           reply: async (text: string) => void replies.push(text),
-          now: new Date(Date.UTC(2026, 11, 13, 10, index * 2)),
+          now: new Date(nowMs),
         })
-        const label = `${identity.label} / ${entry.text}`
+        const label = `${identity.label} / ${text}`
 
         if (identity.key === "unbound") {
           if (entry.command === "bind") {
@@ -308,8 +342,10 @@ describe("指令矩阵：形式 × 身份", () => {
     }
   })
 
-  it("绑定接收人发 /bind 带密钥实测能绑定成功", async () => {
+  it("绑定接收人发 /bind 带绑定码实测能绑定成功", async () => {
     const { db, bindings } = makeDb()
+    const nowMs = Date.parse("2026-12-13T13:00:00.000Z")
+    const { rawCode } = await createBindCode(db, "k-full", nowMs)
     const replies: string[] = []
     const outcome = await processInboundText({
       db,
@@ -318,9 +354,9 @@ describe("指令矩阵：形式 × 身份", () => {
       senderId: OWNER_ID,
       senderChatId: OWNER_ID,
       boundRecipientId: OWNER_CHAT,
-      text: `/bind ${FULL_KEY}`,
+      text: `/bind ${rawCode}`,
       reply: async (text: string) => void replies.push(text),
-      now: new Date("2026-12-13T13:00:00.000Z"),
+      now: new Date(nowMs),
     })
     expect(outcome.handled).toBe(true)
     expect(outcome.handled && outcome.access).toBe("full")
@@ -347,7 +383,7 @@ describe("指令矩阵：形式 × 身份", () => {
     expect(replies[0]).not.toContain("没有识别到指令")
   })
 
-  it("绑定接收人先 /bind 再发密钥也能完成绑定", async () => {
+  it("绑定接收人先 /bind 再发绑定码也能完成绑定", async () => {
     const { db, bindings } = makeDb()
     const now = new Date("2026-12-13T13:20:00.000Z")
     await processInboundText({
@@ -361,6 +397,7 @@ describe("指令矩阵：形式 × 身份", () => {
       reply: async () => {},
       now,
     })
+    const { rawCode } = await createBindCode(db, "k-push", now.getTime())
     const replies: string[] = []
     await processInboundText({
       db,
@@ -369,7 +406,7 @@ describe("指令矩阵：形式 × 身份", () => {
       senderId: OWNER_ID,
       senderChatId: OWNER_ID,
       boundRecipientId: OWNER_CHAT,
-      text: PUSH_KEY,
+      text: rawCode,
       reply: async (text: string) => void replies.push(text),
       now: new Date(now.getTime() + 20_000),
     })
@@ -508,17 +545,19 @@ describe("Telegram 端到端：中文会话菜单与帮助", () => {
     }
   })
 
-  it("绑定接收人在 Telegram 里 /bind 带密钥也识别成绑定", async () => {
+  it("绑定接收人在 Telegram 里 /bind 带绑定码也识别成绑定", async () => {
     const calls: Array<{ url: string; body: any }> = []
     const restore = stubFetch(calls)
     try {
       const { db, bindings } = makeDb()
+      const nowMs = Date.parse("2026-12-13T15:20:00.000Z")
+      const { rawCode } = await createBindCode(db, "k-full", nowMs)
       const outcome = await handleTelegramUpdate(
         db,
         {} as CloudflareEnv,
         telegramChannel(),
-        updateOf(`/bind ${FULL_KEY}`, "zh-CN"),
-        new Date("2026-12-13T15:20:00.000Z"),
+        updateOf(`/bind ${rawCode}`, "zh-CN"),
+        new Date(nowMs),
       )
       expect(outcome?.handled && outcome.command).toBe("bind")
       expect(outcome?.handled && outcome.access).toBe("full")

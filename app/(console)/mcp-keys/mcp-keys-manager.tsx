@@ -5,6 +5,7 @@ import { PageToolbar, ToolbarButton } from "@/components/shell/page-toolbar"
 import { useToast } from "@/components/ui/use-toast"
 import { McpKeysTable } from "./mcp-keys-table"
 import {
+  BindCodeDialog,
   CreateKeyDialog,
   RenameKeyDialog,
   ResetKeyDialog,
@@ -28,6 +29,7 @@ type McpKeyDialogState =
   | { kind: "tier"; item: McpKeyItem }
   | { kind: "reset"; item: McpKeyItem }
   | { kind: "reveal"; rawKey: string }
+  | { kind: "bindcode"; code: string; expiresAt: string }
 
 export function McpKeysManager({
   initial,
@@ -142,6 +144,22 @@ export function McpKeysManager({
     await refresh()
   }
 
+  async function bindCode(item: McpKeyItem) {
+    try {
+      const res = await fetch(`/api/mcp-keys/${item.id}/bind-code`, { method: "POST" })
+      const data = (await res.json()) as { code?: string; expiresAt?: string; error?: string }
+      if (!res.ok || !data.code || !data.expiresAt) {
+        throw new Error(data.error || "生成绑定码失败")
+      }
+      setDialog({ kind: "bindcode", code: data.code, expiresAt: data.expiresAt })
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        description: e instanceof Error ? e.message : "生成绑定码失败",
+      })
+    }
+  }
+
   async function confirmRename() {
     if (dialog.kind !== "rename") return
     await patch(dialog.item, { name: renameValue.trim() })
@@ -192,6 +210,7 @@ export function McpKeysManager({
         list={list}
         onToggle={toggle}
         onCopyKey={copyKey}
+        onBindCode={bindCode}
         onOpenRename={openRename}
         onOpenTier={openTier}
         onOpenReset={(item) => setDialog({ kind: "reset", item })}
@@ -239,6 +258,13 @@ export function McpKeysManager({
       <RevealKeyDialog
         open={dialog.kind === "reveal"}
         rawKey={dialog.kind === "reveal" ? dialog.rawKey : null}
+        onClose={() => setDialog({ kind: "closed" })}
+      />
+
+      <BindCodeDialog
+        open={dialog.kind === "bindcode"}
+        code={dialog.kind === "bindcode" ? dialog.code : null}
+        expiresAt={dialog.kind === "bindcode" ? dialog.expiresAt : null}
         onClose={() => setDialog({ kind: "closed" })}
       />
     </div>

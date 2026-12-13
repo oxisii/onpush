@@ -11,16 +11,22 @@ LABEL org.opencontainers.image.version="latest"
 ENV TZ=Asia/Shanghai
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
-# 安装必要的软件包
+# 安装基础工具
 RUN apt-get update && apt-get install -y \
+    ca-certificates \
     curl \
     git \
+    gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-# 安装 Node.js
-RUN curl -fsSL https://deb.nodesource.com/setup_23.x | bash - \
+# 安装 Node.js（NodeSource 官方仓库，不经外部脚本管道）
+RUN mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_23.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update \
     && apt-get install -y nodejs \
-    && npm install -g pnpm
+    && npm install -g pnpm@9.15.9 \
+    && rm -rf /var/lib/apt/lists/*
 
 # 设置工作目录
 WORKDIR /app
@@ -29,7 +35,7 @@ WORKDIR /app
 COPY . .
 
 # 安装依赖
-RUN pnpm install
+RUN pnpm install --frozen-lockfile
 
 # 复制 wrangler 配置（Docker 使用本地 D1）
 RUN cp wrangler.example.jsonc wrangler.jsonc
@@ -50,6 +56,7 @@ ENV DISABLE_REGISTER false
 # 创建启动脚本
 RUN echo '#!/bin/sh\n\
 # 创建 .env 文件\n\
+umask 077\n\
 echo "AUTH_TRUST_HOST=true" > .env\n\
 if [ ! -z "$AUTH_SECRET" ]; then\n\
   echo "AUTH_SECRET=$AUTH_SECRET" >> .env\n\
@@ -67,10 +74,16 @@ fi\n\
 # 初始化或者更新数据库\n\
 pnpm wrangler d1 migrations apply onpush --local\n\
 # 确保目录权限正确\n\
-chmod -R 777 .wrangler\n\
+chmod -R 700 .wrangler\n\
 # 启动应用\n\
 pnpm run start\n\
-' > /app/start.sh && chmod +x /app/start.sh
+' > /app/start.sh && chmod 700 /app/start.sh
+
+# 非 root 运行
+RUN useradd --create-home --uid 10001 onpush \
+    && mkdir -p /app/.wrangler \
+    && chown -R onpush:onpush /app
+USER onpush
 
 # 定义卷
 VOLUME ["/app/.wrangler"]

@@ -27,6 +27,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import type { McpKeyItem } from "./mcp-keys-manager"
+import { formatDate } from "@/lib/utils"
+import { useToast } from "@/components/ui/use-toast"
 
 export function CreateKeyDialog({
   open,
@@ -241,6 +243,54 @@ export function RevealKeyDialog({
           {rawKey}
         </div>
         <DialogFooter>
+          <Button onClick={onClose}>关闭</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function BindCodeDialog({
+  open,
+  code,
+  expiresAt,
+  onClose,
+}: {
+  open: boolean
+  code: string | null
+  expiresAt: string | null
+  onClose: () => void
+}) {
+  const { toast } = useToast()
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>绑定码已生成</DialogTitle>
+          <DialogDescription>
+            一次性有效，10 分钟内未使用自动失效；在渠道里回复「绑定」，然后在 5 分钟内发送此码，即可把密钥档位绑定到发送者
+          </DialogDescription>
+        </DialogHeader>
+        <div className="rounded-md bg-muted p-3 font-mono text-sm break-all select-all">
+          {code}
+        </div>
+        {expiresAt ? (
+          <p className="text-sm text-muted-foreground">有效期至 {formatDate(expiresAt)}</p>
+        ) : null}
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                if (code) await navigator.clipboard.writeText(code)
+                toast({ description: "绑定码已复制" })
+              } catch {
+                toast({ variant: "destructive", description: "复制失败" })
+              }
+            }}
+          >
+            复制
+          </Button>
           <Button onClick={onClose}>关闭</Button>
         </DialogFooter>
       </DialogContent>

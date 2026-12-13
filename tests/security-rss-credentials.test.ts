@@ -178,3 +178,80 @@ describe("F12 推送载荷的源地址脱敏", () => {
     }
   })
 })
+
+const RSS_XML_CREDS = `<?xml version="1.0"?><rss version="2.0"><channel><title>示例</title>
+<item><guid>g1</guid><link>https://example.com/a?sig=inner-token&amp;user=roye#access_token=frag-token</link><title>新文章</title><pubDate>Thu, 11 Dec 2026 00:00:00 GMT</pubDate></item>
+</channel></rss>`
+
+describe("R14 条目链接凭据脱敏", () => {
+  it("推送载荷的条目 URL 去查询凭据与片段", async () => {
+    const row = following()
+    const { db, updated } = queriesDb([row])
+    const fetchMock = vi.fn(async () =>
+      new Response(RSS_XML_CREDS, { status: 200, headers: { "content-type": "text/xml" } }),
+    )
+    const original = globalThis.fetch
+    globalThis.fetch = fetchMock as typeof fetch
+    try {
+      const result = await checkFollowing(db, row, new Date("2026-12-12T12:00:00.000Z"))
+      expect(result.pushed).toBe(1)
+      const payload = (sendToChannels as any).mock.calls[0][2]
+      expect(payload.url).toBe("https://example.com/a")
+      expect(payload.body).toContain("链接：https://example.com/a")
+      expect(payload.body).not.toContain("inner-token")
+      expect(payload.body).not.toContain("frag-token")
+      const payloadJson = JSON.stringify(payload)
+      expect(payloadJson).not.toContain("inner-token")
+      expect(payloadJson).not.toContain("frag-token")
+      const latestUpdate = updated.find((u: any) => u.latestItemUrl !== undefined)
+      expect(latestUpdate.latestItemUrl).toBe(
+        "https://example.com/a?sig=inner-token&user=roye#access_token=frag-token",
+      )
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it("非 http(s) 协议条目链接展示为空", async () => {
+    const row = following()
+    const { db } = queriesDb([row])
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>示例</title>
+<item><guid>g1</guid><link>javascript:alert(1)</link><title>新文章</title><pubDate>Thu, 11 Dec 2026 00:00:00 GMT</pubDate></item>
+</channel></rss>`
+    const fetchMock = vi.fn(async () =>
+      new Response(xml, { status: 200, headers: { "content-type": "text/xml" } }),
+    )
+    const original = globalThis.fetch
+    globalThis.fetch = fetchMock as typeof fetch
+    try {
+      await checkFollowing(db, row, new Date("2026-12-12T12:00:00.000Z"))
+      const payload = (sendToChannels as any).mock.calls[0][2]
+      expect(payload.url).toBe("")
+      expect(payloadJson(payload)).not.toContain("javascript")
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  function payloadJson(payload: any): string {
+    return JSON.stringify(payload)
+  }
+
+  it("列表返回覆盖 latestItemUrl，存值凭据不外泄", async () => {
+    const { db } = queriesDb(
+      [
+        following({
+          latestItemUrl: "https://example.com/post?share_token=x99#frag-token",
+        }),
+      ],
+      [],
+    )
+    const list = await listFollowingsForUser(db, "u1")
+    expect(list).toHaveLength(1)
+    expect(list[0].latestItemUrl).toBe("https://example.com/post")
+    const json = JSON.stringify(list[0])
+    expect(json).not.toContain("x99")
+    expect(json).not.toContain("frag-token")
+  })
+})
+

@@ -55,7 +55,7 @@ export function ChannelBindings({ initial }: { initial: ChannelBindingItem[] }) 
     <div className="mt-8">
       <h2 className="mb-2 text-base font-semibold">通道绑定授权</h2>
       <p className="mb-3 text-sm text-muted-foreground">
-        渠道发送者通过「绑定」+ MCP 密钥绑定后获得对应档位能力，密钥删除或重置后绑定自动失效
+        渠道发送者通过一次性绑定码绑定后获得对应档位能力，密钥删除或重置后绑定自动失效
       </p>
       <TablePanel minWidthClass="lg:min-w-[720px]">
         <TableHeader>
