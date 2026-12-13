@@ -72,37 +72,37 @@
 
   html[data-mode="dark"] {
     color-scheme: dark;
-    --background: 16% 0.006 286;
-    --foreground: 96% 0.004 286;
-    --card: 21% 0.006 286;
-    --card-foreground: 96% 0.004 286;
-    --popover: 21% 0.006 286;
-    --popover-foreground: 96% 0.004 286;
-    --primary: 42% 0 0;
+    --background: 21% 0.015 285;
+    --foreground: 96% 0.004 285;
+    --card: 24.9% 0.021 285;
+    --card-foreground: 96% 0.004 285;
+    --popover: 27.4% 0.024 285;
+    --popover-foreground: 96% 0.004 285;
+    --primary: 42% 0.025 285;
     --primary-foreground: 98% 0 0;
-    --secondary: 32% 0.006 286;
+    --secondary: 26% 0.02 285;
     --secondary-foreground: 96% 0 0;
-    --muted: 26% 0.006 286;
-    --muted-foreground: 74% 0.006 286;
-    --accent: 28% 0.008 286;
+    --muted: 25% 0.019 285;
+    --muted-foreground: 74% 0.01 285;
+    --accent: 30% 0.027 285;
     --accent-foreground: 96% 0 0;
     --destructive: 65% 0.2 25;
     --destructive-foreground: 100% 0 0;
-    --border: 46% 0.008 286;
-    --input: 46% 0.008 286;
+    --border: 33% 0.032 285;
+    --input: 33% 0.032 285;
     --ring: 82% 0 0;
-    --sidebar: 14.5% 0.006 286;
-    --sidebar-foreground: 96% 0.004 286;
-    --sidebar-active: 28% 0.01 286;
-    --canvas: 13% 0.005 286;
-    --kumo-base: 18% 0.006 286;
-    --kumo-elevated: 22% 0.006 286;
-    --kumo-recessed: 14% 0.006 286;
-    --kumo-tint: 24% 0.006 286;
-    --kumo-fill: 30% 0.008 286;
-    --kumo-fill-hover: 28% 0.01 286;
-    --kumo-brand: 42% 0 0;
-    --kumo-brand-hover: 48% 0 0;
+    --sidebar: 17.5% 0.012 285;
+    --sidebar-foreground: 96% 0.004 285;
+    --sidebar-active: 28% 0.026 285;
+    --canvas: 20.3% 0.014 285;
+    --kumo-base: 27.4% 0.024 285;
+    --kumo-elevated: 30% 0.027 285;
+    --kumo-recessed: 17% 0.011 285;
+    --kumo-tint: 23.5% 0.018 285;
+    --kumo-fill: 32.9% 0.032 285;
+    --kumo-fill-hover: 36% 0.038 285;
+    --kumo-brand: 42% 0.025 285;
+    --kumo-brand-hover: 48% 0.028 285;
     --kumo-text-strong: 96% 0 0;
     --kumo-text-link: 86% 0.04 250;
     --kumo-text-success: 78% 0.13 163;
@@ -114,13 +114,13 @@
     --kumo-info-tint: 30% 0.05 255;
     --kumo-warning-tint: 32% 0.06 74;
     --kumo-focus: 86% 0 0;
-    --kumo-scrim: oklch(10% 0.005 286 / 0.75);
-    --shell-nav: 78% 0.008 286;
+    --kumo-scrim: oklch(14% 0.012 285 / 0.7);
+    --shell-nav: 78% 0.01 285;
     --chart-1: 70% 0.16 260;
-    --chart-2: 74% 0.006 286;
+    --chart-2: 74% 0.006 285;
     --chart-3: 82% 0.16 76;
     --chart-4: 74% 0.13 163;
-    --chart-5: 32% 0.008 286;
+    --chart-5: 32% 0.008 285;
   }
 }
 
@@ -294,7 +294,7 @@
 
 html[data-mode="dark"] .kumo-panel {
   border-color: oklch(var(--border));
-  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.35);
+  box-shadow: 0 1px 2px oklch(10% 0.01 285 / 0.4), 0 8px 24px oklch(12% 0.012 285 / 0.3);
 }
 
 html[data-mode="dark"] .kumo-badge-success {
@@ -303,8 +303,8 @@ html[data-mode="dark"] .kumo-badge-success {
 }
 
 html[data-mode="dark"] .kumo-badge-neutral {
-  background: oklch(30% 0.006 286);
-  color: oklch(78% 0.006 286);
+  background: oklch(30% 0.024 285);
+  color: oklch(78% 0.01 285);
 }
 
 html[data-mode="dark"] .kumo-badge-pending {
@@ -313,7 +313,7 @@ html[data-mode="dark"] .kumo-badge-pending {
 }
 
 html[data-mode="dark"] .kumo-status-idle {
-  color: oklch(78% 0.006 286);
+  color: oklch(78% 0.01 285);
 }
 
 html[data-mode="dark"] .kumo-status-pending {
