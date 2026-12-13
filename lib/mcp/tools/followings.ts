@@ -17,7 +17,6 @@ import { attachFollowingChannels, listFollowingsForUser } from "@/lib/db/queries
 import { FeedError } from "@/lib/following/feeds"
 import { stripPlatformSuffix } from "@/lib/following/name"
 import { readRsshubConfig } from "@/lib/following/rsshub-config"
-import { isRsshubTargetUnavailable } from "@/lib/following/rsshub-sources"
 import { checkFollowing, recordInitialItems } from "@/lib/following/run"
 import { computeFollowingSource, fetchInitialItems } from "@/lib/following/source"
 import { generateId } from "@/lib/utils"
@@ -114,9 +113,6 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
     async (args) => {
       try {
         const parsed = followingCreateSchema.parse(args)
-        if (parsed.type === "rsshub" && parsed.rsshubTarget && isRsshubTargetUnavailable(parsed.rsshubTarget)) {
-          return fail("该来源上游已不可用，暂时不能新建")
-        }
         const uniqueChannelIds = [...new Set(parsed.channelIds)]
         const channelRows = await db.query.channels.findMany({
           where: and(inArray(channels.id, uniqueChannelIds), eq(channels.userId, ownerId)),

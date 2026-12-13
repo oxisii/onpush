@@ -38,7 +38,6 @@ export interface RsshubSourceDef {
   /** 类型列与设置面板显示的来源名 */
   label: string
   fields: RsshubFieldDef[]
-  unavailable?: boolean
 }
 
 export const RSSHUB_SOURCES: RsshubSourceDef[] = [
@@ -61,25 +60,6 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
     ],
   },
   {
-    target: "apkpure",
-    unavailable: true,
-    category: "app-update",
-    label: "APKPure",
-    fields: [
-      { key: "pkg", label: "应用包名", required: true, placeholder: "com.tencent.mm" },
-      {
-        key: "region",
-        label: "地区",
-        options: [
-          { value: "en", label: "en（默认）" },
-          { value: "jp", label: "jp" },
-          { value: "kr", label: "kr" },
-          { value: "tw", label: "tw" },
-        ],
-      },
-    ],
-  },
-  {
     target: "firefox",
     category: "app-update",
     label: "Firefox",
@@ -92,49 +72,6 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
           { value: "android", label: "android" },
           { value: "beta", label: "beta" },
           { value: "nightly", label: "nightly" },
-        ],
-      },
-    ],
-  },
-  {
-    target: "ipsw",
-    unavailable: true,
-    category: "app-update",
-    label: "IPSW.me",
-    fields: [
-      {
-        key: "ptype",
-        label: "固件类型",
-        required: true,
-        options: [
-          { value: "ipsws", label: "ipsws（固件文件）" },
-          { value: "otas", label: "otas（OTA 更新）" },
-        ],
-      },
-      { key: "pname", label: "设备型号", required: true, placeholder: "iPhone11,8" },
-    ],
-  },
-  {
-    target: "miui",
-    unavailable: true,
-    category: "app-update",
-    label: "MIUI",
-    fields: [
-      { key: "device", label: "设备代号", required: true, placeholder: "aries" },
-      {
-        key: "type",
-        label: "版本类型",
-        options: [
-          { value: "release", label: "稳定版（默认）" },
-          { value: "dev", label: "开发版" },
-        ],
-      },
-      {
-        key: "region",
-        label: "地区",
-        options: [
-          { value: "cn", label: "中国版 cn（默认）" },
-          { value: "global", label: "国际版 global" },
         ],
       },
     ],
@@ -171,23 +108,6 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
     category: "weather",
     label: "广东天气",
     fields: [],
-  },
-  {
-    target: "typhoon121",
-    unavailable: true,
-    category: "weather",
-    label: "深圳台风网",
-    fields: [],
-  },
-  {
-    target: "outagereport",
-    unavailable: true,
-    category: "weather",
-    label: "Outage.Report",
-    fields: [
-      { key: "name", label: "服务名", required: true, placeholder: "verizon-wireless" },
-      { key: "count", label: "阈值（可选）", placeholder: "如 5，留空默认" },
-    ],
   },
   {
     target: "bbc",
@@ -293,14 +213,6 @@ export function rsshubCategoryOf(target: RssHubTarget): RsshubSourceCategory | n
 
 export function rsshubSourcesOfCategory(category: RsshubSourceCategory): RsshubSourceDef[] {
   return RSSHUB_SOURCES.filter((s) => s.category === category)
-}
-
-export function selectableRsshubSources(category: RsshubSourceCategory): RsshubSourceDef[] {
-  return RSSHUB_SOURCES.filter((s) => s.category === category && !s.unavailable)
-}
-
-export function isRsshubTargetUnavailable(target: RssHubTarget): boolean {
-  return SOURCE_BY_TARGET.get(target)?.unavailable ?? false
 }
 
 /** 表单字段值拼成存取的单个 source 字符串（空格分隔，空值跳过） */

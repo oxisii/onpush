@@ -6,6 +6,7 @@ import {
   RSSHUB_SOURCES,
   rsshubCategoryOf,
 } from "@/lib/following/rsshub-sources"
+import { RETIRED_RSSHUB_TARGETS } from "@/lib/following/retired-sources"
 import { RSSHUB_TARGETS } from "@/lib/db/schema/followings"
 import type { FollowingType, RssHubTarget } from "@/lib/db/schema/followings"
 
@@ -89,6 +90,12 @@ describe("followingTypeLabel：type=rsshub 按目标显示", () => {
       const label = categoryLabelOf(source.target)
       expect(label).not.toBeNull()
       expect(followingTypeLabel(item("rsshub", source.target))).toBe(label)
+    }
+  })
+
+  it("已下线来源显示「已下线来源」", () => {
+    for (const target of RETIRED_RSSHUB_TARGETS) {
+      expect(followingTypeLabel(item("rsshub", target as RssHubTarget))).toBe("已下线来源")
     }
   })
 

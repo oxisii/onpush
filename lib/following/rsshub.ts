@@ -96,13 +96,9 @@ export function parseYouTubeInput(input: string): string {
 const APP_STORE_LINK_RE = /^https?:\/\/(?:apps|itunes)\.apple\.com\/([a-z]{2})\/app\/(?:[^/?#]+\/)?(id\d+|\d+)[^\s]*$/i
 const APP_ID_RE = /^(?:id)?\d+$/i
 const COUNTRY_RE = /^[a-z]{2}$/i
-const PKG_RE = /^[a-z0-9][a-z0-9._-]*$/i
 const SLUG_RE = /^[a-z0-9][a-z0-9._-]*$/i
 const BBC_SITE_RE = /^[a-z0-9-]*$/i
 const FIREFOX_PLATFORMS = ["desktop", "android", "beta", "nightly"] as const
-const IPSW_PTYPES = ["ipsws", "otas"] as const
-const MIUI_TYPES = ["release", "dev"] as const
-const MIUI_REGIONS = ["cn", "global"] as const
 const JMA_TYPES = ["daily", "monthly"] as const
 const REUTERS_CATEGORIES = ["world", "business", "markets", "technology", "legal", "breakingviews", "graphics"] as const
 const NINE_TO_FIVE_SUBSITES = ["mac", "google", "toys"] as const
@@ -133,15 +129,6 @@ function parseAppStore(parts: string[]): string {
   return `/apple/apps/update/${finalCountry}/${id}`
 }
 
-/** APKPure：包名 + 地区（默认 en） */
-function parseApkpure(parts: string[]): string {
-  const pkg = requireValue(parts[0], "请填写应用包名（如 com.tencent.mm）")
-  if (!PKG_RE.test(pkg)) fail("包名格式无效（字母、数字、点、下划线、中划线）")
-  const region = (parts[1] ?? "").trim() || "en"
-  if (!/^[a-z]{2}(-[a-z]{2})?$/i.test(region)) fail("地区应为 2 位字母代码（如 en、jp）")
-  return `/apkpure/versions/${pkg}/${region.toLowerCase()}`
-}
-
 /** Firefox：平台（默认 desktop） */
 function parseFirefox(parts: string[]): string {
   const platform = (parts[0] ?? "").trim() || "desktop"
@@ -149,39 +136,6 @@ function parseFirefox(parts: string[]): string {
     fail(`平台应为 ${FIREFOX_PLATFORMS.join(" / ")}`)
   }
   return `/firefox/release/${platform}`
-}
-
-/** IPSW.me：固件类型 + 设备型号 */
-function parseIpsw(parts: string[]): string {
-  const ptype = requireValue(parts[0], "请选择固件类型")
-  if (!(IPSW_PTYPES as readonly string[]).includes(ptype)) fail("固件类型应为 ipsws 或 otas")
-  const pname = requireValue(parts[1], "请填写设备型号（如 iPhone11,8）")
-  if (!/^[A-Za-z0-9,._-]+$/.test(pname)) fail("设备型号格式无效")
-  return `/ipsw/index/${ptype}/${pname}`
-}
-
-/** MIUI：设备代号 + 版本类型（默认稳定版）+ 地区（默认 cn） */
-function parseMiui(parts: string[]): string {
-  const device = requireValue(parts[0], "请填写设备代号（如 aries）")
-  if (!SLUG_RE.test(device)) fail("设备代号格式无效（字母、数字、下划线、中划线）")
-  const type = (parts[1] ?? "").trim() || "release"
-  if (!(MIUI_TYPES as readonly string[]).includes(type)) fail("版本类型应为 release（稳定版）或 dev（开发版）")
-  const region = (parts[2] ?? "").trim() || "cn"
-  if (!(MIUI_REGIONS as readonly string[]).includes(region)) fail("地区应为 cn 或 global")
-  return `/miui/firmware/${device}/${type}/${region}`
-}
-
-/** Outage.Report：服务名 + 阈值（可选） */
-function parseOutageReport(parts: string[]): string {
-  const name = requireValue(parts[0], "请填写服务名（与 outage.report 网址上的拼写一致，如 verizon-wireless）")
-  if (!SLUG_RE.test(name)) fail("服务名格式无效（小写字母、数字、中划线）")
-  let route = `/outagereport/${name}`
-  const count = (parts[1] ?? "").trim()
-  if (count) {
-    if (!/^\d+$/.test(count)) fail("阈值应为数字")
-    route += `/${count}`
-  }
-  return route
 }
 
 /** BBC：栏目（top / 留空为头条） */
@@ -238,18 +192,13 @@ const SIMPLE_ROUTES: Partial<Record<RssHubTarget, string>> = {
   androidsdk: "/android/platform-tools-releases",
   hko: "/hko/earthquake",
   tqyb: "/tqyb/sncsyjxh",
-  typhoon121: "/121/weatherLive",
   engadget: "/engadget",
 }
 
 const SOURCE_PARSERS: Partial<Record<RssHubTarget, (parts: string[]) => string>> = {
   appstore: parseAppStore,
-  apkpure: parseApkpure,
   firefox: parseFirefox,
-  ipsw: parseIpsw,
-  miui: parseMiui,
   jma: parseJma,
-  outagereport: parseOutageReport,
   bbc: parseBbc,
   reuters: parseReuters,
   "9to5": parse9to5,

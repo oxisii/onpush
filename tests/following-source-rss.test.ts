@@ -104,17 +104,17 @@ describe("computeFollowingSource：rss 直接订阅地址", () => {
 
 describe("RSSHub 三类来源字段拼接与拆分", () => {
   it("joinSourceFields 空格拼接并跳过空值，splitSourceFields 按字段位拆回", () => {
-    const def = rsshubSourceDef("miui")
+    const def = rsshubSourceDef("appstore")
     expect(def).toBeDefined()
-    expect(joinSourceFields(def!, ["aries", "dev", "global"])).toBe("aries dev global")
-    expect(splitSourceFields(def!, "aries dev global")).toEqual(["aries", "dev", "global"])
+    expect(joinSourceFields(def!, ["id310633997", "us"])).toBe("id310633997 us")
+    expect(splitSourceFields(def!, "id310633997 us")).toEqual(["id310633997", "us"])
   })
 
-  it("中间字段为空时拼接跳过，拆分按位置对齐（空位补空串）", () => {
-    const def = rsshubSourceDef("miui")!
-    expect(joinSourceFields(def, ["aries", "", "global"])).toBe("aries global")
-    expect(splitSourceFields(def, "aries dev global")).toHaveLength(3)
-    expect(splitSourceFields(def, "aries")).toEqual(["aries", "", ""])
+  it("可选字段为空时拼接跳过，拆分按位置对齐（空位补空串）", () => {
+    const def = rsshubSourceDef("reuters")!
+    expect(joinSourceFields(def, ["world", ""])).toBe("world")
+    expect(splitSourceFields(def, "world aerospace-defense")).toEqual(["world", "aerospace-defense"])
+    expect(splitSourceFields(def, "world")).toEqual(["world", ""])
   })
 
   it("无字段来源拼拆都是空串", () => {

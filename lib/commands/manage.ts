@@ -9,7 +9,6 @@ import { buildChannelTestMessage } from "@/lib/channels/test-payload"
 import { computeFollowingSource, fetchInitialItems } from "@/lib/following/source"
 import { recordInitialItems } from "@/lib/following/run"
 import type { RsshubConfig } from "@/lib/following/rsshub-config"
-import { isRsshubTargetUnavailable } from "@/lib/following/rsshub-sources"
 import { FeedError } from "@/lib/following/feeds"
 import { isValidCron, cronNextAfter } from "@/lib/monitors/cron"
 import { sendToChannels, type PushDb } from "@/lib/push"
@@ -363,9 +362,6 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
   const source = strParam(command.params, "source")
   if (!source) return { text: "新建追踪需要来源，如 github 仓库 owner/repo 或 RSS 地址", flushStash: false }
   const rsshubTargetParam = strParam(command.params, "rsshubTarget")
-  if (type === "rsshub" && rsshubTargetParam && isRsshubTargetUnavailable(rsshubTargetParam as any)) {
-    return { text: "该来源上游已不可用，暂时不能新建", flushStash: false }
-  }
   const channelResolution = await resolveChannel(db, ctx, command.channelName)
   const channelRows =
     channelResolution.kind === "ok"

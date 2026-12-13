@@ -16,6 +16,7 @@ import { stripPlatformSuffix } from "@/lib/following/name"
 import { channelNamesPreview } from "@/lib/following/channel-preview"
 import { ChannelBadges } from "@/components/channel-badges"
 import { followingTypeLabel } from "@/lib/following/type-label"
+import { isRetiredRsshubTarget } from "@/lib/following/retired-sources"
 import type { FollowingWithChannels } from "@/lib/db/schema/followings"
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -66,6 +67,7 @@ export function FollowingTable({
         ) : null}
         {list.map((f) => {
           const meta = STATUS_META[f.status] ?? STATUS_META.active
+          const retired = isRetiredRsshubTarget(f.rsshubTarget)
           return (
             <TableRow key={f.id}>
               <TableCell className="font-medium text-foreground">
@@ -105,14 +107,18 @@ export function FollowingTable({
               </TableCell>
               <TableCell className="text-right">
                 <RowActions
-                  actions={[
-                    ...(f.status !== "active"
-                      ? [{ label: "恢复", onSelect: () => onResume(f) }]
-                      : []),
-                    { label: "检查", onSelect: () => onRunNow(f) },
-                    { label: "设置", onSelect: () => onOpenSettings(f) },
-                    { label: "删除", onSelect: () => onRemove(f), danger: true },
-                  ]}
+                  actions={
+                    retired
+                      ? [{ label: "删除", onSelect: () => onRemove(f), danger: true }]
+                      : [
+                          ...(f.status !== "active"
+                            ? [{ label: "恢复", onSelect: () => onResume(f) }]
+                            : []),
+                          { label: "检查", onSelect: () => onRunNow(f) },
+                          { label: "设置", onSelect: () => onOpenSettings(f) },
+                          { label: "删除", onSelect: () => onRemove(f), danger: true },
+                        ]
+                  }
                 />
               </TableCell>
             </TableRow>
