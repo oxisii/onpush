@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/components/ui/use-toast"
 import { PageHeader } from "@/components/shell/page-header"
 import { SettingsField, SettingsGrid, SettingsRow, SettingsSection } from "@/components/shell/settings-section"
@@ -310,114 +311,125 @@ export function SettingsManager({
           </SettingsRow>
         </SettingsSection>
         <SettingsSection title="报告">
-          <SettingsRow
-            label="系统日报"
-            htmlFor="daily-report"
-            hint={
-              <>
-                <p>到点把前一个自然日的推送成败、监控故障恢复、心跳超时与追踪新条目汇总成一条</p>
-                <p>按设置时区判定，数据全空也发一条平安概览</p>
-              </>
-            }
-          >
-            <Switch
-              id="daily-report"
-              checked={daily.enabled}
-              onCheckedChange={(v) => setDaily((prev) => ({ ...prev, enabled: v }))}
-            />
-          </SettingsRow>
-          <SettingsRow label="推送时间">
-            <Input
-              type="time"
-              className="h-9 w-28"
-              value={daily.time}
-              onChange={(e) => setDaily((prev) => ({ ...prev, time: e.target.value }))}
-            />
-          </SettingsRow>
-          <SettingsRow label="目标通道">
-            {channels.length === 0 ? (
-              <p className="text-xs text-muted-foreground">还没有通知通道，请先在「通道」页创建</p>
-            ) : (
-              <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                {channels.map((c) => (
-                  <label
-                    key={c.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-md border border-kumo-hairline px-3 py-2"
-                  >
-                    <Checkbox
-                      checked={daily.channelIds.includes(c.id)}
-                      onCheckedChange={(checked) => toggleDailyChannel(c.id, checked === true)}
-                    />
-                    <span className="min-w-0 truncate text-sm">{c.name}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </SettingsRow>
-          <SettingsRow
-            label="每周报告"
-            htmlFor="weekly-report"
-            hint={
-              <>
-                <p>到点把本周推送成败、追踪新条目、监控故障恢复与心跳超时汇总成一条</p>
-                <p>按设置时区判断，数据全空不推送</p>
-              </>
-            }
-          >
-            <Switch
-              id="weekly-report"
-              checked={weekly.enabled}
-              onCheckedChange={(v) => setWeekly((prev) => ({ ...prev, enabled: v }))}
-            />
-          </SettingsRow>
-          <SettingsRow label="发送星期与时间">
-            <Select
-              value={String(weekly.weekday)}
-              onValueChange={(v) =>
-                setWeekly((prev) => ({ ...prev, weekday: Number.parseInt(v, 10) }))
-              }
-            >
-              <SelectTrigger className="h-9 w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {WEEKDAY_LABELS.map((label, i) => (
-                  <SelectItem key={label} value={String(i)}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              type="time"
-              className="h-9 w-32"
-              value={weekly.time}
-              onChange={(e) => setWeekly((prev) => ({ ...prev, time: e.target.value }))}
-            />
-          </SettingsRow>
-          <div className="min-w-0">
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <span className="kumo-label">目标通道</span>
-            </div>
-            {channels.length === 0 ? (
-              <p className="text-xs text-muted-foreground">还没有通知通道，请先在「通道」页创建</p>
-            ) : (
-              <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                {channels.map((c) => (
-                  <label
-                    key={c.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-md border border-kumo-hairline px-3 py-2"
-                  >
-                    <Checkbox
-                      checked={weekly.channelIds.includes(c.id)}
-                      onCheckedChange={(checked) => toggleWeeklyChannel(c.id, checked === true)}
-                    />
-                    <span className="min-w-0 truncate text-sm">{c.name}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
+          <Tabs defaultValue="daily">
+            <TabsList className="w-full">
+              <TabsTrigger value="daily" className="flex-1">
+                每日
+              </TabsTrigger>
+              <TabsTrigger value="weekly" className="flex-1">
+                每周
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="daily" className="mt-3 space-y-3">
+              <SettingsRow
+                label="系统日报"
+                htmlFor="daily-report"
+                hint={
+                  <>
+                    <p>到点把前一个自然日的推送成败、监控故障恢复、心跳超时与追踪新条目汇总成一条</p>
+                    <p>按设置时区判定，数据全空也发一条平安概览</p>
+                  </>
+                }
+              >
+                <Switch
+                  id="daily-report"
+                  checked={daily.enabled}
+                  onCheckedChange={(v) => setDaily((prev) => ({ ...prev, enabled: v }))}
+                />
+              </SettingsRow>
+              <SettingsRow label="推送时间">
+                <Input
+                  type="time"
+                  className="h-9 w-28"
+                  value={daily.time}
+                  onChange={(e) => setDaily((prev) => ({ ...prev, time: e.target.value }))}
+                />
+              </SettingsRow>
+              <SettingsRow label="目标通道">
+                {channels.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">还没有通知通道，请先在「通道」页创建</p>
+                ) : (
+                  <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                    {channels.map((c) => (
+                      <label
+                        key={c.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border border-kumo-hairline px-3 py-2"
+                      >
+                        <Checkbox
+                          checked={daily.channelIds.includes(c.id)}
+                          onCheckedChange={(checked) => toggleDailyChannel(c.id, checked === true)}
+                        />
+                        <span className="min-w-0 truncate text-sm">{c.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </SettingsRow>
+            </TabsContent>
+            <TabsContent value="weekly" className="mt-3 space-y-3">
+              <SettingsRow
+                label="每周报告"
+                htmlFor="weekly-report"
+                hint={
+                  <>
+                    <p>到点把本周推送成败、追踪新条目、监控故障恢复与心跳超时汇总成一条</p>
+                    <p>按设置时区判断，数据全空不推送</p>
+                  </>
+                }
+              >
+                <Switch
+                  id="weekly-report"
+                  checked={weekly.enabled}
+                  onCheckedChange={(v) => setWeekly((prev) => ({ ...prev, enabled: v }))}
+                />
+              </SettingsRow>
+              <SettingsRow label="发送星期与时间">
+                <Select
+                  value={String(weekly.weekday)}
+                  onValueChange={(v) =>
+                    setWeekly((prev) => ({ ...prev, weekday: Number.parseInt(v, 10) }))
+                  }
+                >
+                  <SelectTrigger className="h-9 w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEEKDAY_LABELS.map((label, i) => (
+                      <SelectItem key={label} value={String(i)}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="time"
+                  className="h-9 w-32"
+                  value={weekly.time}
+                  onChange={(e) => setWeekly((prev) => ({ ...prev, time: e.target.value }))}
+                />
+              </SettingsRow>
+              <SettingsRow label="目标通道">
+                {channels.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">还没有通知通道，请先在「通道」页创建</p>
+                ) : (
+                  <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                    {channels.map((c) => (
+                      <label
+                        key={c.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border border-kumo-hairline px-3 py-2"
+                      >
+                        <Checkbox
+                          checked={weekly.channelIds.includes(c.id)}
+                          onCheckedChange={(checked) => toggleWeeklyChannel(c.id, checked === true)}
+                        />
+                        <span className="min-w-0 truncate text-sm">{c.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </SettingsRow>
+            </TabsContent>
+          </Tabs>
         </SettingsSection>
         <SettingsSection
           title="任务频率"

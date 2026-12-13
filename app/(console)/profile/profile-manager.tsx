@@ -20,9 +20,9 @@ import {
 } from "@/components/ui/alert-dialog"
 import { useToast } from "@/components/ui/use-toast"
 import { PageHeader } from "@/components/shell/page-header"
-import { SettingsGrid, SettingsRow, SettingsSection } from "@/components/shell/settings-section"
+import { SettingsRow, SettingsSection } from "@/components/shell/settings-section"
 import { formatDate } from "@/lib/utils"
-import { AVATAR_MAX_CHARS } from "@/lib/avatar"
+import { prepareAvatarImage } from "@/lib/avatar-image"
 
 const CUSTOM_AVATAR_RE = /^data:image\/(png|jpeg|webp);base64,/
 
@@ -110,15 +110,7 @@ export function ProfileManager({
   async function uploadAvatar(file: File) {
     setAvatarBusy(true)
     try {
-      const image = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(new Error("图片读取失败"))
-        reader.readAsDataURL(file)
-      })
-      if (image.length > AVATAR_MAX_CHARS) {
-        throw new Error("图片过大，请控制在 400KB 以内")
-      }
+      const image = await prepareAvatarImage(file)
       const res = await fetch("/api/profile/avatar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -275,230 +267,232 @@ export function ProfileManager({
   return (
     <div>
       <PageHeader title="个人设置" />
-      <SettingsGrid>
-        <SettingsSection title="个人资料">
-          <SettingsRow label="头像">
-            <Avatar className="h-12 w-12">
-              <AvatarImage src={profile.image ?? ""} alt={displayName} />
-              <AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
-            </Avatar>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) uploadAvatar(file)
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={avatarBusy}
-              onClick={() => fileRef.current?.click()}
-            >
-              上传图片
-            </Button>
-            {hasCustomAvatar ? (
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4 lg:flex-1">
+          <SettingsSection title="个人资料">
+            <SettingsRow label="头像">
+              <Avatar className="h-12 w-12">
+                <AvatarImage src={profile.image ?? ""} alt={displayName} />
+                <AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) uploadAvatar(file)
+                }}
+              />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={avatarBusy}
-                onClick={resetAvatar}
+                onClick={() => fileRef.current?.click()}
               >
-                恢复默认
+                上传
               </Button>
-            ) : null}
-            <p className="w-full text-xs text-muted-foreground">
-              支持 PNG、JPEG 或 WebP，大小不超过 400KB；重新绑定 GitHub 会恢复 GitHub 头像
-            </p>
-          </SettingsRow>
-          <SettingsRow label="显示名" htmlFor="profile-name">
-            <Input
-              id="profile-name"
-              className="h-9 w-full sm:w-56"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={profileBusy}
-            />
-          </SettingsRow>
-          <SettingsRow
-            label="用户名"
-            htmlFor="profile-username"
-            hint={<p>用于密码登录，可包含字母、数字、下划线和横杠，不超过 20 个字符</p>}
-          >
-            <Input
-              id="profile-username"
-              className="h-9 w-full sm:w-56"
-              value={username}
-              placeholder={profile.username ? undefined : "设置后可用密码登录"}
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={profileBusy}
-              autoCapitalize="none"
-              autoCorrect="off"
-            />
-          </SettingsRow>
-          <SettingsRow label="邮箱">
-            <span className="text-sm text-muted-foreground">
-              {profile.email ?? "未设置，绑定 GitHub 后自动同步"}
-            </span>
-          </SettingsRow>
-          <div className="flex justify-end">
-            <Button type="button" size="sm" disabled={profileBusy} onClick={saveProfile}>
-              保存
-            </Button>
-          </div>
-        </SettingsSection>
-        <SettingsSection title="密码">
-          {profile.hasPassword ? (
-            <SettingsRow label="当前密码" htmlFor="current-password">
+              {hasCustomAvatar ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={avatarBusy}
+                  onClick={resetAvatar}
+                >
+                  恢复默认
+                </Button>
+              ) : null}
+              <p className="w-full text-xs text-muted-foreground">
+                支持 PNG、JPEG 或 WebP，不超过 2MB，上传时自动压缩裁剪；重新绑定 GitHub 会恢复 GitHub 头像
+              </p>
+            </SettingsRow>
+            <SettingsRow label="显示名" htmlFor="profile-name">
               <Input
-                id="current-password"
-                type="password"
-                autoComplete="current-password"
+                id="profile-name"
                 className="h-9 w-full sm:w-56"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                disabled={passwordBusy}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={profileBusy}
               />
             </SettingsRow>
-          ) : null}
-          <SettingsRow label="新密码" htmlFor="new-password" hint={<p>至少 8 位</p>}>
-            <Input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              className="h-9 w-full sm:w-56"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              disabled={passwordBusy}
-            />
-          </SettingsRow>
-          <SettingsRow label="确认新密码" htmlFor="confirm-password">
-            <Input
-              id="confirm-password"
-              type="password"
-              autoComplete="new-password"
-              className="h-9 w-full sm:w-56"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={passwordBusy}
-            />
-          </SettingsRow>
-          <div className="flex justify-end">
-            <Button type="button" size="sm" disabled={passwordBusy} onClick={savePassword}>
-              {profile.hasPassword ? "修改密码" : "设置密码"}
-            </Button>
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          title="登录方式"
-          className="lg:col-span-2"
-          columns={2}
-          hint={<p>解绑前需保留至少一种可用的登录方式，密码登录需先设置用户名和密码</p>}
-        >
-          <SettingsRow label="密码登录">
-            <span className="text-sm text-muted-foreground">
-              {profile.hasPassword && profile.username ? "已设置" : "未设置"}
-            </span>
-          </SettingsRow>
-          <SettingsRow label="GitHub 登录">
-            <span className="text-sm text-muted-foreground">
-              {github.bound ? `已绑定${github.login ? ` @${github.login}` : ""}` : "未绑定"}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={githubBusy}
-              onClick={() => {
-                window.location.href = "/api/profile/github/bind"
-              }}
+            <SettingsRow
+              label="用户名"
+              htmlFor="profile-username"
+              hint={<p>用于密码登录，可包含字母、数字、下划线和横杠，不超过 20 个字符</p>}
             >
-              {github.bound ? "重新绑定" : "绑定 GitHub"}
-            </Button>
-            {github.bound ? (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button type="button" variant="outline" size="sm" disabled={githubBusy}>
-                    解绑
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>解绑 GitHub</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      解绑后将无法使用 GitHub 登录，确定继续
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>取消</AlertDialogCancel>
-                    <AlertDialogAction onClick={unbindGithub}>解绑</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            ) : null}
-          </SettingsRow>
-        </SettingsSection>
-        <SettingsSection
-          title="活跃会话"
-          className="lg:col-span-2"
-          hint={<p>撤销后对应设备需要重新登录</p>}
-        >
-          {initialSessions.length === 0 ? (
-            <p className="text-xs text-muted-foreground">暂无活跃会话</p>
-          ) : (
-            <div className="space-y-2">
-              {initialSessions.map((row) => (
-                <div
-                  key={row.id}
-                  className="flex items-center gap-3 rounded-md border border-kumo-hairline px-3 py-2.5"
-                >
-                  {deviceIcon(row)}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm">{sessionTitle(row)}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      登录于 {formatDate(row.createdAt)}
-                      {row.lastActiveAt ? ` · 最近活跃 ${formatDate(row.lastActiveAt)}` : ""}
-                      {row.ip ? ` · ${row.ip}` : ""}
-                    </p>
-                  </div>
-                  {row.current ? (
-                    <span className="shrink-0 rounded-full bg-kumo-fill px-2 py-0.5 text-xs text-muted-foreground">
-                      当前
-                    </span>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={sessionBusy}
-                    onClick={() => revokeSession(row)}
-                  >
-                    撤销
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-          {initialSessions.length > 1 ? (
+              <Input
+                id="profile-username"
+                className="h-9 w-full sm:w-56"
+                value={username}
+                placeholder={profile.username ? undefined : "设置后可用密码登录"}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={profileBusy}
+                autoCapitalize="none"
+                autoCorrect="off"
+              />
+            </SettingsRow>
+            <SettingsRow label="邮箱">
+              <span className="text-sm text-muted-foreground">
+                {profile.email ?? "未设置，绑定 GitHub 后自动同步"}
+              </span>
+            </SettingsRow>
             <div className="flex justify-end">
+              <Button type="button" size="sm" disabled={profileBusy} onClick={saveProfile}>
+                保存
+              </Button>
+            </div>
+          </SettingsSection>
+          <SettingsSection
+            title="登录方式"
+            hint={<p>解绑前需保留至少一种可用的登录方式，密码登录需先设置用户名和密码</p>}
+          >
+            <SettingsRow label="密码登录">
+              <span className="text-sm text-muted-foreground">
+                {profile.hasPassword && profile.username ? "已设置" : "未设置"}
+              </span>
+            </SettingsRow>
+            <SettingsRow label="GitHub 登录">
+              <span className="text-sm text-muted-foreground">
+                {github.bound ? `已绑定${github.login ? ` @${github.login}` : ""}` : "未绑定"}
+              </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={sessionBusy}
-                onClick={revokeOtherSessions}
+                disabled={githubBusy}
+                onClick={() => {
+                  window.location.href = "/api/profile/github/bind"
+                }}
               >
-                撤销其他会话
+                {github.bound ? "重新绑定" : "绑定 GitHub"}
+              </Button>
+              {github.bound ? (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" disabled={githubBusy}>
+                      解绑
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>解绑 GitHub</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        解绑后将无法使用 GitHub 登录，确定继续
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogAction onClick={unbindGithub}>解绑</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              ) : null}
+            </SettingsRow>
+          </SettingsSection>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:flex-1">
+          <SettingsSection title="密码">
+            {profile.hasPassword ? (
+              <SettingsRow label="当前密码" htmlFor="current-password">
+                <Input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  className="h-9 w-full sm:w-56"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  disabled={passwordBusy}
+                />
+              </SettingsRow>
+            ) : null}
+            <SettingsRow label="新密码" htmlFor="new-password" hint={<p>至少 8 位</p>}>
+              <Input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                className="h-9 w-full sm:w-56"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={passwordBusy}
+              />
+            </SettingsRow>
+            <SettingsRow label="确认新密码" htmlFor="confirm-password">
+              <Input
+                id="confirm-password"
+                type="password"
+                autoComplete="new-password"
+                className="h-9 w-full sm:w-56"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={passwordBusy}
+              />
+            </SettingsRow>
+            <div className="flex justify-end">
+              <Button type="button" size="sm" disabled={passwordBusy} onClick={savePassword}>
+                {profile.hasPassword ? "修改密码" : "设置密码"}
               </Button>
             </div>
-          ) : null}
-        </SettingsSection>
-      </SettingsGrid>
+          </SettingsSection>
+          <SettingsSection
+            title="活跃会话"
+
+            hint={<p>撤销后对应设备需要重新登录</p>}
+          >
+            {initialSessions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">暂无活跃会话</p>
+            ) : (
+              <div className="space-y-2">
+                {initialSessions.map((row) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center gap-3 rounded-md border border-kumo-hairline px-3 py-2.5"
+                  >
+                    {deviceIcon(row)}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm">{sessionTitle(row)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        登录于 {formatDate(row.createdAt)}
+                        {row.lastActiveAt ? ` · 最近活跃 ${formatDate(row.lastActiveAt)}` : ""}
+                        {row.ip ? ` · ${row.ip}` : ""}
+                      </p>
+                    </div>
+                    {row.current ? (
+                      <span className="shrink-0 rounded-full bg-kumo-fill px-2 py-0.5 text-xs text-muted-foreground">
+                        当前
+                      </span>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={sessionBusy}
+                      onClick={() => revokeSession(row)}
+                    >
+                      撤销
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {initialSessions.length > 1 ? (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={sessionBusy}
+                  onClick={revokeOtherSessions}
+                >
+                  撤销其他会话
+                </Button>
+              </div>
+            ) : null}
+          </SettingsSection>
+        </div>
+      </div>
     </div>
   )
 }

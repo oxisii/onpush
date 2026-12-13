@@ -9,7 +9,15 @@ import {
   updateProfile,
   validateDisplayName,
 } from "@/lib/profile-service"
-import { AVATAR_MAX_CHARS, parseAvatarDataUrl } from "@/lib/avatar"
+import {
+  AVATAR_MAX_BYTES,
+  AVATAR_MAX_CHARS,
+  AVATAR_MIME_TYPES,
+  AVATAR_SIZE,
+  avatarCropRect,
+  isAvatarMimeType,
+  parseAvatarDataUrl,
+} from "@/lib/avatar"
 
 function pngDataUrl(bytes = 8): string {
   const header = new Uint8Array(bytes)
@@ -154,12 +162,43 @@ describe("parseAvatarDataUrl", () => {
     const url = pngDataUrl() + "x".repeat(AVATAR_MAX_CHARS)
     const result = parseAvatarDataUrl(url)
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toBe("图片过大，请控制在 400KB 以内")
+    if (!result.ok) expect(result.error).toBe("图片过大，请换一张")
   })
 
   it("非法 base64 载荷被拒绝", () => {
     const result = parseAvatarDataUrl("data:image/png;base64,%%%")
     expect(result.ok).toBe(false)
+  })
+})
+
+describe("avatarCropRect", () => {
+  it("横图按高度居中裁剪", () => {
+    expect(avatarCropRect(1200, 800)).toEqual({ sx: 200, sy: 0, size: 800 })
+  })
+
+  it("竖图按宽度居中裁剪", () => {
+    expect(avatarCropRect(600, 1500)).toEqual({ sx: 0, sy: 450, size: 600 })
+  })
+
+  it("正方形原样返回", () => {
+    expect(avatarCropRect(256, 256)).toEqual({ sx: 0, sy: 0, size: 256 })
+  })
+})
+
+describe("头像参数", () => {
+  it("上传上限为 2MB", () => {
+    expect(AVATAR_MAX_BYTES).toBe(2 * 1024 * 1024)
+    expect(AVATAR_MAX_BYTES).toBeGreaterThan(AVATAR_MAX_CHARS)
+  })
+
+  it("缩放边长为 256", () => {
+    expect(AVATAR_SIZE).toBe(256)
+  })
+
+  it("只接受 PNG、JPEG 或 WebP", () => {
+    expect(AVATAR_MIME_TYPES).toEqual(["image/png", "image/jpeg", "image/webp"])
+    expect(isAvatarMimeType("image/webp")).toBe(true)
+    expect(isAvatarMimeType("image/gif")).toBe(false)
   })
 })
 
