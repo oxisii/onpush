@@ -7,6 +7,25 @@ export const COMMAND_NAMES = [
   "mute",
   "resume",
   "test",
+  "push",
+  "history",
+  "channels",
+  "report_settings",
+  "monitor_create",
+  "monitor_update",
+  "monitor_delete",
+  "heartbeat_create",
+  "heartbeat_update",
+  "heartbeat_delete",
+  "following_create",
+  "following_update",
+  "following_delete",
+  "schedule_list",
+  "schedule_create",
+  "schedule_cancel",
+  "schedule_delete",
+  "channel_enable",
+  "channel_disable",
 ] as const
 export type CommandName = (typeof COMMAND_NAMES)[number]
 
@@ -17,6 +36,10 @@ export interface ParsedCommand {
   name: CommandName
   minutes?: number
   scope?: CommandScope
+  channelName?: string
+  text?: string
+  target?: string
+  params?: Record<string, unknown>
 }
 
 export const MAX_MUTE_MINUTES = 7 * 24 * 60
@@ -31,6 +54,10 @@ export const COMMAND_ALIASES: ReadonlyArray<{ name: CommandName; words: readonly
   { name: "resume", words: ["解除静默", "取消静默", "resume", "恢复"] },
   { name: "status", words: ["status", "状态"] },
   { name: "help", words: ["帮助一下", "help", "帮助", "h", "?", "？"] },
+  { name: "history", words: ["推送历史", "历史记录", "history"] },
+  { name: "channels", words: ["渠道列表", "channels"] },
+  { name: "report_settings", words: ["报告设置", "摘要设置", "report settings"] },
+  { name: "schedule_list", words: ["定时列表", "定时推送列表", "schedules"] },
 ]
 
 const MUTE_WORDS = ["静默", "mute"]
@@ -178,6 +205,19 @@ export function matchCommandName(text: string): CommandName | null {
   return null
 }
 
+const TEST_ARG_BLOCK_WORDS = new Set(["推送", "一下", "push", "消息", "通知", "一下子"])
+
+function extractTestChannelArg(text: string): string | undefined {
+  for (const word of COMMAND_ALIASES.find((entry) => entry.name === "test")?.words ?? []) {
+    if (!aliasMatches(text, word)) continue
+    if (word !== "test" && word !== "测试") return undefined
+    const rest = text.slice(word.length).replace(/^[\s:：，,]+/, "").trim()
+    if (!rest || TEST_ARG_BLOCK_WORDS.has(rest)) return undefined
+    return rest
+  }
+  return undefined
+}
+
 export function parseCommand(raw: string): ParsedCommand | null {
   const text = normalize(raw)
   if (!text) return null
@@ -192,6 +232,10 @@ export function parseCommand(raw: string): ParsedCommand | null {
   if (!name) return null
   const command: ParsedCommand = { name }
   if (name === "resume" && parseScope(text) === "channel") command.scope = "channel"
+  if (name === "test") {
+    const channelName = extractTestChannelArg(text)
+    if (channelName) command.channelName = channelName
+  }
   return command
 }
 
@@ -205,12 +249,45 @@ export function commandDisplayName(name: CommandName): string {
     mute: "静默",
     resume: "恢复",
     test: "测试",
+    push: "推送",
+    history: "推送历史",
+    channels: "渠道列表",
+    report_settings: "报告设置",
+    monitor_create: "新建监控",
+    monitor_update: "修改监控",
+    monitor_delete: "删除监控",
+    heartbeat_create: "新建心跳",
+    heartbeat_update: "修改心跳",
+    heartbeat_delete: "删除心跳",
+    following_create: "新建追踪",
+    following_update: "修改追踪",
+    following_delete: "删除追踪",
+    schedule_list: "定时列表",
+    schedule_create: "新建定时推送",
+    schedule_cancel: "取消定时推送",
+    schedule_delete: "删除定时推送",
+    channel_enable: "启用渠道",
+    channel_disable: "停用渠道",
   }
   return map[name]
 }
 
 export function commandLang(languageCode?: string | null): CommandLang {
   return String(languageCode ?? "").trim().toLowerCase().startsWith("zh") ? "zh" : "en"
+}
+
+const PENDING_CONFIRM_WORDS = new Set(["确认", "确定", "确认执行", "执行", "yes", "y", "ok", "好", "行"])
+const PENDING_CANCEL_WORDS = new Set(["取消", "算了", "不用", "cancel", "no", "n"])
+
+export function isPendingConfirmText(raw: string): boolean {
+  const text = normalize(raw)
+  if (!text) return false
+  if (PENDING_CONFIRM_WORDS.has(text)) return true
+  return /^(确认|确定)(删除|停用|取消|执行)?$/.test(text)
+}
+
+export function isPendingCancelText(raw: string): boolean {
+  return PENDING_CANCEL_WORDS.has(normalize(raw))
 }
 
 const HELP_LINES: Record<CommandLang, string[]> = {
@@ -239,7 +316,7 @@ const HELP_LINES: Record<CommandLang, string[]> = {
     "/resume - 提前解除静默",
     "/bind <绑定码> - 使用一次性绑定码绑定",
     "/help - 本列表",
-    "中文别名同样可用：状态 监控 追踪 最近 确认 测试 静默 恢复 绑定 帮助",
+    "中文别名同样可用：状态 监控 追踪 最近 确认 测试 静默 恢复 绑定 帮助 推送历史 渠道列表 报告设置 定时列表",
     "静默示例：静默 30 分钟、静默此通道十分钟",
   ],
 }

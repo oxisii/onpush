@@ -20,6 +20,10 @@ const aiOutputSchema = z.object({
   minutes: z.number().int().positive().max(MAX_MUTE_MINUTES).optional(),
   scope: z.enum(COMMAND_SCOPES).optional(),
   confidence: z.number().min(0).max(1),
+  channel: z.string().max(100).optional(),
+  text: z.string().max(2000).optional(),
+  target: z.string().max(100).optional(),
+  params: z.record(z.any()).optional(),
 })
 
 type AiClassifyResult =
@@ -46,7 +50,7 @@ export function extractJsonObject(raw: string): string | null {
 export function validateAiCommand(payload: unknown): ParsedCommand | null {
   const parsed = aiOutputSchema.safeParse(payload)
   if (!parsed.success) return null
-  const { command, minutes, scope, confidence } = parsed.data
+  const { command, minutes, scope, confidence, channel, text, target, params } = parsed.data
   if (confidence < AI_MIN_CONFIDENCE) return null
   const result: ParsedCommand = { name: command as CommandName }
   if (command === "mute") {
@@ -54,6 +58,13 @@ export function validateAiCommand(payload: unknown): ParsedCommand | null {
     result.minutes = minutes
   }
   if ((command === "mute" || command === "resume") && scope) result.scope = scope
+  const cleanChannel = typeof channel === "string" ? channel.trim() : ""
+  if (cleanChannel) result.channelName = cleanChannel
+  const cleanText = typeof text === "string" ? text.trim() : ""
+  if (cleanText) result.text = cleanText
+  const cleanTarget = typeof target === "string" ? target.trim() : ""
+  if (cleanTarget) result.target = cleanTarget
+  if (params && typeof params === "object" && Object.keys(params).length > 0) result.params = params
   return result
 }
 

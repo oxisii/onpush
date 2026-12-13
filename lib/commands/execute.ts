@@ -15,8 +15,31 @@ import {
   setMuteUntil,
 } from "./store"
 import { getTimezone, zoneParts } from "@/lib/timezone"
+import { executeManagedCommand } from "./manage"
 
 const LIST_LIMIT = 10
+
+const MANAGED_COMMANDS: ReadonlySet<ParsedCommand["name"]> = new Set([
+  "push",
+  "history",
+  "channels",
+  "report_settings",
+  "monitor_create",
+  "monitor_update",
+  "monitor_delete",
+  "heartbeat_create",
+  "heartbeat_update",
+  "heartbeat_delete",
+  "following_create",
+  "following_update",
+  "following_delete",
+  "schedule_list",
+  "schedule_create",
+  "schedule_cancel",
+  "schedule_delete",
+  "channel_enable",
+  "channel_disable",
+])
 
 function formatTime(timeZone: string, iso: string | null | undefined): string {
   if (!iso) return "未检查"
@@ -211,6 +234,9 @@ export async function executeCommand(db: PushDb, command: ParsedCommand, ctx: Ex
       if (typeof command.minutes !== "number") {
         return { text: MUTE_DURATION_HINT, flushStash: false }
       }
+      if (command.channelName) {
+        return executeManagedCommand(db, command, ctx)
+      }
       const until = now.getTime() + command.minutes * 60_000
       const duration = formatDuration(command.minutes)
       const at = formatUntil(timeZone, until)
@@ -248,6 +274,9 @@ export async function executeCommand(db: PushDb, command: ParsedCommand, ctx: Ex
       return { text: "已解除静默，暂存的推送会立即合并补发", flushStash: true }
     }
     case "test": {
+      if (command.channelName) {
+        return executeManagedCommand(db, command, ctx)
+      }
       if (!ctx.channelId) {
         return { text: "本通道测试需要在渠道里使用", flushStash: false }
       }
@@ -255,6 +284,12 @@ export async function executeCommand(db: PushDb, command: ParsedCommand, ctx: Ex
         text: await sendTestPush(db, ctx.channelId, ctx.userId, timeZone),
         flushStash: false,
       }
+    }
+    default: {
+      if (MANAGED_COMMANDS.has(command.name)) {
+        return executeManagedCommand(db, command, ctx)
+      }
+      return { text: unknownCommandText(), flushStash: false }
     }
   }
 }

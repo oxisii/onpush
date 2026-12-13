@@ -10,6 +10,7 @@ import {
   clearBindPending,
   commandAllowedForTier,
   createChannelKeyBinding,
+  DESTRUCTIVE_COMMANDS,
   getBindPending,
   getChannelKeyBinding,
   isBindLocked,
@@ -28,18 +29,24 @@ import {
 } from "./execute"
 import { getAiCommandModel } from "./model"
 import {
+  COMMAND_NAMES,
   commandDisplayName,
   commandLang,
   helpText,
+  isPendingCancelText,
+  isPendingConfirmText,
   parseCommand,
   type ParsedCommand,
 } from "./parser"
 import {
   claimUnknownHelpMenu,
+  clearPendingConfirm,
   getAiCommandPrompt,
+  getPendingConfirm,
   isAiCommandEnabled,
   isRateLimited,
   recordInbound,
+  setPendingConfirm,
 } from "./store"
 
 interface InboundChannel {
@@ -147,6 +154,20 @@ function needsAiClassification(command: ParsedCommand | null): boolean {
   return command.name === "mute" && command.minutes === undefined
 }
 
+function sanitizePendingCommand(payload: unknown): ParsedCommand | null {
+  if (!payload || typeof payload !== "object") return null
+  const candidate = payload as ParsedCommand
+  if (typeof candidate.name !== "string" || !COMMAND_NAMES.includes(candidate.name as ParsedCommand["name"])) {
+    return null
+  }
+  return candidate
+}
+
+function destructiveConfirmText(command: ParsedCommand): string {
+  const object = command.target ?? command.channelName ?? ""
+  return `确认${commandDisplayName(command.name)}${object ? `「${object}」` : ""}？回复「确认」执行，回复「取消」放弃`
+}
+
 function tierLabel(tier: McpKeyTier): string {
   return tier === "full" ? "全部" : "推送"
 }
@@ -243,41 +264,63 @@ export async function processInboundText(req: InboundRequest): Promise<InboundOu
     return { handled: true, command: null, reply, access }
   }
 
-  const exact = parseCommand(req.text)
-  if (exact && tier && !commandAllowedForTier(exact.name, tier)) {
-    const reply = `当前绑定密钥为${tierLabel(tier)}档，无权限执行「${commandDisplayName(exact.name)}」`
-    await req.reply(reply).catch(() => {})
-    await recordCommandHistory(req.db, req, exact.name, reply, false)
-    return { handled: true, command: exact.name, reply, access }
-  }
-  let command = exact
+  let command: ParsedCommand | null = null
   let viaAi = false
+  let confirmedFromPending = false
 
-  if (needsAiClassification(exact)) {
-    const aiEnabled = await isAiCommandEnabled(req.db)
-    const ai = aiEnabled ? (req.env?.AI as AiLike | undefined) : undefined
-    if (ai) {
-      const context = await collectAiCommandContext(req.db, {
-        channel: req.channel,
-        userId: req.userId,
-        now,
-        includeMonitors: tier === null || tier === "full",
-      })
-      const model = await getAiCommandModel(req.db)
-      const customPrompt = await getAiCommandPrompt(req.db)
-      const result = await classifyCommandWithAi(ai, req.text, { now, context, customPrompt, model })
-      if (result.kind === "command") {
-        command = result.command
-        viaAi = true
-      } else if (exact) {
-        return replyNoticeWithMenu(req, muteDurationText(), exact.name, access)
+  const pending = await getPendingConfirm(req.db, req.channel.id, req.senderId, now.getTime())
+  if (pending && isPendingConfirmText(req.text)) {
+    await clearPendingConfirm(req.db, req.channel.id, req.senderId)
+    command = sanitizePendingCommand(pending.payload)
+    confirmedFromPending = Boolean(command)
+    if (!command) {
+      const reply = "待确认的操作已失效，请重新发送指令"
+      await req.reply(reply).catch(() => {})
+      await recordCommandHistory(req.db, req, pending.command as ParsedCommand["name"], reply, false)
+      return { handled: true, command: pending.command, reply, access }
+    }
+  } else if (pending && isPendingCancelText(req.text)) {
+    await clearPendingConfirm(req.db, req.channel.id, req.senderId)
+    const reply = "已取消上一步操作"
+    await req.reply(reply).catch(() => {})
+    await recordCommandHistory(req.db, req, pending.command as ParsedCommand["name"], reply, true)
+    return { handled: true, command: pending.command, reply, access }
+  } else {
+    const exact = parseCommand(req.text)
+    if (exact && tier && !commandAllowedForTier(exact.name, tier)) {
+      const reply = `当前绑定密钥为${tierLabel(tier)}档，无权限执行「${commandDisplayName(exact.name)}」`
+      await req.reply(reply).catch(() => {})
+      await recordCommandHistory(req.db, req, exact.name, reply, false)
+      return { handled: true, command: exact.name, reply, access }
+    }
+    command = exact
+
+    if (needsAiClassification(exact)) {
+      const aiEnabled = await isAiCommandEnabled(req.db)
+      const ai = aiEnabled ? (req.env?.AI as AiLike | undefined) : undefined
+      if (ai) {
+        const context = await collectAiCommandContext(req.db, {
+          channel: req.channel,
+          userId: req.userId,
+          now,
+          includeMonitors: tier === null || tier === "full",
+        })
+        const model = await getAiCommandModel(req.db)
+        const customPrompt = await getAiCommandPrompt(req.db)
+        const result = await classifyCommandWithAi(ai, req.text, { now, context, customPrompt, model })
+        if (result.kind === "command") {
+          command = result.command
+          viaAi = true
+        } else if (exact) {
+          return replyNoticeWithMenu(req, muteDurationText(), exact.name, access)
+        } else {
+          const text = result.kind === "error" ? aiUnavailableText() : unknownCommandText()
+          return replyUnrecognized(req, text, access, now)
+        }
       } else {
-        const text = result.kind === "error" ? aiUnavailableText() : unknownCommandText()
-        return replyUnrecognized(req, text, access, now)
+        if (exact) return replyNoticeWithMenu(req, muteDurationText(), exact.name, access)
+        return replyUnrecognized(req, unknownCommandText(), access, now)
       }
-    } else {
-      if (exact) return replyNoticeWithMenu(req, muteDurationText(), exact.name, access)
-      return replyUnrecognized(req, unknownCommandText(), access, now)
     }
   }
 
@@ -286,6 +329,13 @@ export async function processInboundText(req: InboundRequest): Promise<InboundOu
     const reply = `当前绑定密钥为${tierLabel(tier)}档，无权限执行「${commandDisplayName(resolved.name)}」`
     await req.reply(reply).catch(() => {})
     await recordCommandHistory(req.db, req, resolved.name, reply, false)
+    return { handled: true, command: resolved.name, reply, access }
+  }
+  if (DESTRUCTIVE_COMMANDS.has(resolved.name) && !confirmedFromPending) {
+    await setPendingConfirm(req.db, req.channel.id, req.senderId, resolved.name, resolved, now.getTime())
+    const reply = destructiveConfirmText(resolved)
+    await req.reply(reply).catch(() => {})
+    await recordCommandHistory(req.db, req, resolved.name, reply, true)
     return { handled: true, command: resolved.name, reply, access }
   }
   try {
