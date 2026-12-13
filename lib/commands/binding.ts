@@ -273,6 +273,30 @@ const FULL_ONLY_COMMANDS: ReadonlySet<CommandName> = new Set([
   "confirm",
   "mute",
   "resume",
+  "monitor_create",
+  "monitor_update",
+  "monitor_delete",
+  "heartbeat_create",
+  "heartbeat_update",
+  "heartbeat_delete",
+  "following_create",
+  "following_update",
+  "following_delete",
+  "schedule_list",
+  "schedule_create",
+  "schedule_cancel",
+  "schedule_delete",
+  "channel_enable",
+  "channel_disable",
+])
+
+export const DESTRUCTIVE_COMMANDS: ReadonlySet<CommandName> = new Set([
+  "monitor_delete",
+  "heartbeat_delete",
+  "following_delete",
+  "schedule_cancel",
+  "schedule_delete",
+  "channel_disable",
 ])
 
 export function commandAllowedForTier(name: CommandName, tier: McpKeyTier): boolean {

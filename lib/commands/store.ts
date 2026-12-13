@@ -17,6 +17,10 @@ export const UNKNOWN_MENU_KEY = "command_unknown_menu"
 export const UNKNOWN_MENU_COOLDOWN_MS = 10 * 60_000
 export const MAX_UNKNOWN_MENU_SENDERS = 100
 
+export const PENDING_CONFIRM_KEY = "command_pending_confirm"
+export const PENDING_CONFIRM_TTL_MS = 5 * 60_000
+export const MAX_PENDING_CONFIRM_SENDERS = 100
+
 export const MAX_STASHED_PUSHES = 20
 export const MAX_AI_CUSTOM_PROMPT = 500
 const RATE_LIMIT_WINDOW_MS = 60_000
@@ -344,5 +348,98 @@ export async function claimUnknownHelpMenu(
   } catch (error) {
     console.warn("[commands] claim unknown help menu failed", error)
     return true
+  }
+}
+
+export interface PendingConfirm {
+  command: string
+  payload: unknown
+  expiresAt: number
+}
+
+type PendingConfirmMap = Record<string, { command: string; payload: unknown; expiresAt: string }>
+
+function pendingConfirmKey(channelId: string, senderId: string): string {
+  return `${channelId}:${senderId.trim()}`
+}
+
+async function getPendingConfirmMap(db: PushDb): Promise<PendingConfirmMap> {
+  const raw = await readSetting(db, PENDING_CONFIRM_KEY)
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const map: PendingConfirmMap = {}
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const entry = value as Partial<PendingConfirmMap[string]> | null
+      if (!entry || typeof entry.command !== "string" || typeof entry.expiresAt !== "string") continue
+      map[key] = { command: entry.command, payload: entry.payload, expiresAt: entry.expiresAt }
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
+
+async function writePendingConfirmMap(db: PushDb, map: PendingConfirmMap): Promise<void> {
+  const kept = Object.entries(map)
+    .sort((a, b) => Date.parse(a[1].expiresAt) - Date.parse(b[1].expiresAt))
+    .slice(-MAX_PENDING_CONFIRM_SENDERS)
+  if (kept.length === 0) {
+    await db.delete(appSettings).where(eq(appSettings.key, PENDING_CONFIRM_KEY))
+    return
+  }
+  await writeSetting(db, PENDING_CONFIRM_KEY, JSON.stringify(Object.fromEntries(kept)))
+}
+
+export async function getPendingConfirm(
+  db: PushDb,
+  channelId: string,
+  senderId: string,
+  now = Date.now(),
+): Promise<PendingConfirm | null> {
+  try {
+    const map = await getPendingConfirmMap(db)
+    const entry = map[pendingConfirmKey(channelId, senderId)]
+    if (!entry) return null
+    const expiresAt = Date.parse(entry.expiresAt)
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+      delete map[pendingConfirmKey(channelId, senderId)]
+      await writePendingConfirmMap(db, map)
+      return null
+    }
+    return { command: entry.command, payload: entry.payload, expiresAt }
+  } catch (error) {
+    console.warn("[commands] read pending confirm failed", error)
+    return null
+  }
+}
+
+export async function setPendingConfirm(
+  db: PushDb,
+  channelId: string,
+  senderId: string,
+  command: string,
+  payload: unknown,
+  now = Date.now(),
+): Promise<void> {
+  const map = await getPendingConfirmMap(db)
+  map[pendingConfirmKey(channelId, senderId)] = {
+    command,
+    payload,
+    expiresAt: new Date(now + PENDING_CONFIRM_TTL_MS).toISOString(),
+  }
+  await writePendingConfirmMap(db, map)
+}
+
+export async function clearPendingConfirm(db: PushDb, channelId: string, senderId: string): Promise<void> {
+  try {
+    const map = await getPendingConfirmMap(db)
+    const key = pendingConfirmKey(channelId, senderId)
+    if (!(key in map)) return
+    delete map[key]
+    await writePendingConfirmMap(db, map)
+  } catch (error) {
+    console.warn("[commands] clear pending confirm failed", error)
   }
 }
