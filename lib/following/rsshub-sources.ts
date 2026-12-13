@@ -38,7 +38,6 @@ export interface RsshubSourceDef {
   /** 类型列与设置面板显示的来源名 */
   label: string
   fields: RsshubFieldDef[]
-  /** 实测持续连不上（上游反爬/下线/无数据）：不可新建，表单里置灰标注 */
   unavailable?: boolean
 }
 
@@ -296,7 +295,6 @@ export function rsshubSourcesOfCategory(category: RsshubSourceCategory): RsshubS
   return RSSHUB_SOURCES.filter((s) => s.category === category)
 }
 
-/** 可新建的来源（实测连不上的上游不可用来源不在其中） */
 export function selectableRsshubSources(category: RsshubSourceCategory): RsshubSourceDef[] {
   return RSSHUB_SOURCES.filter((s) => s.category === category && !s.unavailable)
 }

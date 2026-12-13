@@ -268,7 +268,6 @@ interface FetchFeedOptions {
 const RETRYABLE_STATUSES = new Set([502, 503, 504])
 const ERROR_DETAIL_LIMIT_BYTES = 2048
 
-/** 失败响应里取一小段上游原因（JSON 的 message 或去标签后的正文），拿不到返回空串 */
 async function upstreamErrorDetail(response: Response): Promise<string> {
   try {
     const text = await readBodyLimited(response, ERROR_DETAIL_LIMIT_BYTES)
@@ -318,7 +317,6 @@ export async function fetchFeed(url: string, options: FetchFeedOptions = {}): Pr
   }
 
   let response = await doFetch()
-  // 5xx 多为实例限额或上游抖动，隔 1 秒重试一次再判定
   if (RETRYABLE_STATUSES.has(response.status)) {
     await response.body?.cancel().catch(() => {})
     await new Promise((resolve) => setTimeout(resolve, 1000))
