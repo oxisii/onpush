@@ -15,6 +15,7 @@ import {
   setMuteUntil,
 } from "./store"
 import { getTimezone, zoneParts } from "@/lib/timezone"
+import type { RsshubConfig } from "@/lib/following/rsshub-config"
 import { executeManagedCommand } from "./manage"
 
 const LIST_LIMIT = 10
@@ -210,6 +211,7 @@ interface ExecuteContext {
   now?: Date
   globalMuteAllowed?: boolean
   lang?: CommandLang
+  rsshub?: RsshubConfig | null
 }
 
 const GLOBAL_MUTE_DENIED_TEXT = "全局静默需要实例所有者或全部档密钥"

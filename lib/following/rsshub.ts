@@ -128,7 +128,7 @@ function parseAppStore(parts: string[]): string {
   }
   if (!APP_ID_RE.test(id)) fail("App ID 应为数字或 id数字（可从应用链接复制）")
   if (!id.toLowerCase().startsWith("id")) id = `id${id}`
-  const finalCountry = (country || "cn").toLowerCase()
+  const finalCountry = (country || "us").toLowerCase()
   if (!COUNTRY_RE.test(finalCountry)) fail("国家/地区应为 2 位字母代码（如 cn、us、hk、jp）")
   return `/apple/apps/update/${finalCountry}/${id}`
 }

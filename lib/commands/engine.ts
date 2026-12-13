@@ -21,6 +21,7 @@ import {
   startBindPending,
 } from "./binding"
 import { collectAiCommandContext } from "./context"
+import { readRsshubConfig } from "@/lib/following/rsshub-config"
 import {
   aiUnavailableText,
   executeCommand,
@@ -348,6 +349,7 @@ export async function processInboundText(req: InboundRequest): Promise<InboundOu
       now,
       globalMuteAllowed,
       lang: commandLang(req.languageCode),
+      rsshub: readRsshubConfig(req.env ?? {}),
     })
     await req.reply(result.text).catch(() => {})
     await recordCommandHistory(req.db, req, resolved.name, result.text, true)

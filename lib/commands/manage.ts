@@ -6,7 +6,10 @@ import { heartbeats, monitors, MONITOR_TYPES } from "@/lib/db/schema/monitors"
 import { scheduledPushes, SCHEDULE_REPEATS } from "@/lib/db/schema/schedules"
 import { CHANNEL_LABELS, sendChannelMessage, type ChannelType } from "@/lib/channels"
 import { buildChannelTestMessage } from "@/lib/channels/test-payload"
-import { computeFollowingSource } from "@/lib/following/source"
+import { computeFollowingSource, fetchInitialItems } from "@/lib/following/source"
+import { recordInitialItems } from "@/lib/following/run"
+import type { RsshubConfig } from "@/lib/following/rsshub-config"
+import { isRsshubTargetUnavailable } from "@/lib/following/rsshub-sources"
 import { FeedError } from "@/lib/following/feeds"
 import { isValidCron, cronNextAfter } from "@/lib/monitors/cron"
 import { sendToChannels, type PushDb } from "@/lib/push"
@@ -30,6 +33,7 @@ export interface ManageContext {
   channelName?: string
   now?: Date
   lang?: CommandLang
+  rsshub?: RsshubConfig | null
 }
 
 const MONITOR_INTERVALS = [1, 5, 15, 30, 60]
@@ -358,6 +362,10 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
   }
   const source = strParam(command.params, "source")
   if (!source) return { text: "新建追踪需要来源，如 github 仓库 owner/repo 或 RSS 地址", flushStash: false }
+  const rsshubTargetParam = strParam(command.params, "rsshubTarget")
+  if (type === "rsshub" && rsshubTargetParam && isRsshubTargetUnavailable(rsshubTargetParam as any)) {
+    return { text: "该来源上游已不可用，暂时不能新建", flushStash: false }
+  }
   const channelResolution = await resolveChannel(db, ctx, command.channelName)
   const channelRows =
     channelResolution.kind === "ok"
@@ -374,12 +382,19 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
     address = await computeFollowingSource({
       type: type as (typeof FOLLOWING_TYPES)[number],
       source,
-      rsshubTarget: (strParam(command.params, "rsshubTarget") || null) as any,
-      rsshub: null,
+      rsshubTarget: (rsshubTargetParam || null) as any,
+      rsshub: ctx.rsshub ?? null,
     })
   } catch (error) {
     const reason = error instanceof FeedError ? error.message : error instanceof Error ? error.message : "来源解析失败"
     return { text: `追踪来源无效：${reason}`, flushStash: false }
+  }
+  let initial
+  try {
+    initial = await fetchInitialItems(address, type as (typeof FOLLOWING_TYPES)[number])
+  } catch (error) {
+    const reason = error instanceof FeedError ? error.message : error instanceof Error ? error.message : "拉取失败"
+    return { text: `拉取不到该来源，未创建：${reason}`, flushStash: false }
   }
   const now = new Date().toISOString()
   const row = {
@@ -402,6 +417,7 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
   await db.insert(followingChannels).values(
     channelRows.map((channel) => ({ followingId: row.id, channelId: channel.id })),
   )
+  await recordInitialItems(db, row.id, initial.items, new Date())
   return { text: `已新建追踪「${row.name}」，推送到 ${channelRows.map((c) => `「${c.name}」`).join("、")}`, flushStash: false }
 }
 
@@ -415,7 +431,11 @@ async function execFollowingUpdate(db: PushDb, command: ParsedCommand, ctx: Mana
   const resume = boolParam(command.params, "resume")
   if (name) updates.name = name
   if (notify !== undefined) updates.notify = notify
-  if (resume === true) updates.status = "active"
+  if (resume === true) {
+    updates.status = "active"
+    updates.consecutiveFailures = 0
+    updates.lastError = null
+  }
   if (Object.keys(updates).length === 1) {
     return { text: "没有要修改的内容，可改名称、推送开关 notify、恢复 resume", flushStash: false }
   }

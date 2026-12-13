@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { computeFollowingSource } from "@/lib/following/source"
+import { computeFollowingSource, fetchInitialItems, type FollowingSourceAddress } from "@/lib/following/source"
+import { fetchFeed } from "@/lib/following/feeds"
 import { FeedError } from "@/lib/following/feeds"
 import {
   joinSourceFields,
@@ -121,5 +122,91 @@ describe("RSSHub 三类来源字段拼接与拆分", () => {
     expect(def.fields).toHaveLength(0)
     expect(joinSourceFields(def, [])).toBe("")
     expect(splitSourceFields(def, "")).toEqual([])
+  })
+})
+
+function rsshubAddress(route: string): FollowingSourceAddress {
+  return {
+    sourceUrl: route,
+    sourceLabel: "示例频道",
+    rsshubTarget: "telegram",
+    rsshubIdentifier: "示例频道",
+    fetchUrl: `https://rsshub.example.com${route}`,
+  }
+}
+
+describe("fetchInitialItems：拉不到时按类型给明示错误", () => {
+  it("rsshub 404 报路由不存在，不带密钥地址", async () => {
+    mockFetch(() => new Response("not found", { status: 404 }))
+    const error = await fetchInitialItems(rsshubAddress("/telegram/channel/nobody"), "rsshub").catch((e) => e)
+    expect(error).toBeInstanceOf(FeedError)
+    expect(error.message).toBe("RSSHub 实例返回 404：路由不存在或该内容不可订阅")
+    expect(error.message).not.toContain("key=")
+  })
+
+  it("rsshub 403 报密钥无效", async () => {
+    mockFetch(() => new Response("forbidden", { status: 403 }))
+    const error = await fetchInitialItems(rsshubAddress("/telegram/channel/durov"), "rsshub").catch((e) => e)
+    expect(error.message).toBe("RSSHub 实例返回 403：密钥无效或无权访问该路由")
+  })
+
+  it("rsshub 503 报路由拉取失败并带上路由路径", async () => {
+    mockFetch(() => new Response("upstream error", { status: 503 }))
+    const error = await fetchInitialItems(rsshubAddress("/apple/apps/update/us/id1534690075"), "rsshub").catch((e) => e)
+    expect(error).toBeInstanceOf(FeedError)
+    expect(error.message).toContain("RSSHub 路由 /apple/apps/update/us/id1534690075 拉取失败")
+    expect(error.message).toContain("HTTP 503")
+  })
+
+  it("rsshub 返回 200 的 HTML 报实例缺配置或上游下线", async () => {
+    mockFetch(() => okXml("<html><body>error page</body></html>"))
+    const error = await fetchInitialItems(rsshubAddress("/tqyb/sncsyjxh"), "rsshub").catch((e) => e)
+    expect(error).toBeInstanceOf(FeedError)
+    expect(error.message).toBe("RSSHub 返回的内容不是有效订阅：实例可能缺该路由配置，或上游已下线")
+  })
+
+  it("rss 403 不再误报成 RSSHub 密钥问题", async () => {
+    mockFetch(() => new Response("forbidden", { status: 403 }))
+    const address: FollowingSourceAddress = {
+      sourceUrl: "https://example.com/feed.xml",
+      sourceLabel: "https://example.com/feed.xml",
+      rsshubTarget: null,
+      rsshubIdentifier: null,
+      fetchUrl: null,
+    }
+    const error = await fetchInitialItems(address, "rss").catch((e) => e)
+    expect(error).toBeInstanceOf(FeedError)
+    expect(error.message).toBe("订阅源返回 403：无权访问或被拒绝")
+  })
+})
+
+describe("fetchFeed：抖动重试与上游原因", () => {
+  it("首次 503 隔 1 秒重试一次，重试成功不报错", async () => {
+    let calls = 0
+    mockFetch(() => {
+      calls += 1
+      return calls === 1 ? new Response("busy", { status: 503 }) : okXml(FEED_XML)
+    })
+    const result = await fetchFeed("https://example.com/feed.xml")
+    expect(result.notModified).toBe(false)
+    expect(calls).toBe(2)
+  })
+
+  it("重试仍 503 时失败，错误带 HTTP 状态与上游原因", async () => {
+    mockFetch(() => new Response('{"message":"No firmware information returned"}', { status: 503 }))
+    const error = await fetchFeed("https://example.com/feed.xml").catch((e) => e)
+    expect(error).toBeInstanceOf(FeedError)
+    expect(error.message).toContain("HTTP 503")
+    expect(error.message).toContain("No firmware information returned")
+  })
+
+  it("4xx 失败不重试", async () => {
+    let calls = 0
+    mockFetch(() => {
+      calls += 1
+      return new Response("nope", { status: 429 })
+    })
+    await expect(fetchFeed("https://example.com/feed.xml")).rejects.toBeInstanceOf(FeedError)
+    expect(calls).toBe(1)
   })
 })

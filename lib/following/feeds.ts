@@ -54,9 +54,18 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 export function decodeXmlEntities(input: string): string {
   return input
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => safeFromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => safeFromCodePoint(parseInt(dec, 10)))
     .replace(/&(\w+);/g, (match, name: string) => NAMED_ENTITIES[name] ?? match)
+}
+
+function safeFromCodePoint(code: number): string {
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return ""
+  try {
+    return String.fromCodePoint(code)
+  } catch {
+    return ""
+  }
 }
 
 /** 提取第一个 tag 的内部文本（含 CDATA、实体解码），找不到返回 null */
@@ -216,7 +225,7 @@ function toIsoOrNull(value: string | null): string | null {
 }
 
 export function parseFeed(xml: string): ParsedFeed {
-  const trimmed = xml.replace(/<!--[\s\S]*?-->/g, "").trim()
+  const trimmed = xml.replace(/^[\uFEFF\s]*/, "").replace(/<!--[\s\S]*?-->/g, "").trim()
   if (!trimmed.startsWith("<")) {
     throw new FeedError("invalid-feed", "内容不是有效的 RSS/Atom 订阅")
   }
@@ -256,6 +265,21 @@ interface FetchFeedOptions {
   lastModified?: string | null
 }
 
+const RETRYABLE_STATUSES = new Set([502, 503, 504])
+const ERROR_DETAIL_LIMIT_BYTES = 2048
+
+/** 失败响应里取一小段上游原因（JSON 的 message 或去标签后的正文），拿不到返回空串 */
+async function upstreamErrorDetail(response: Response): Promise<string> {
+  try {
+    const text = await readBodyLimited(response, ERROR_DETAIL_LIMIT_BYTES)
+    const message = text.match(/"message"\s*:\s*"([^"]{1,200})"/)
+    if (message) return message[1]
+    return truncate(stripHtml(text).replace(/\s+/g, " ").trim(), 160)
+  } catch {
+    return ""
+  }
+}
+
 
 
 interface FetchFeedResult {
@@ -273,19 +297,32 @@ export async function fetchFeed(url: string, options: FetchFeedOptions = {}): Pr
   }
   if (options.etag) headers["if-none-match"] = options.etag
   if (options.lastModified) headers["if-modified-since"] = options.lastModified
+  const timeoutSignal = AbortSignal.timeout(FETCH_TIMEOUT_MS)
 
-  let response: Response
-  try {
-    response = await outboundFetch(url, {
-      headers,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    })
-  } catch (error) {
-    if (error instanceof OutboundError) {
-      throw new FeedError("fetch-failed", `拉取订阅失败：${error.message}`)
+  const doFetch = async (): Promise<Response> => {
+    try {
+      return await outboundFetch(url, {
+        headers,
+        signal: timeoutSignal,
+      })
+    } catch (error) {
+      if (error instanceof OutboundError) {
+        throw new FeedError("fetch-failed", `拉取订阅失败：${error.message}`)
+      }
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+        throw new FeedError("fetch-failed", `拉取订阅超时（${FETCH_TIMEOUT_MS / 1000} 秒无响应）`)
+      }
+      const message = error instanceof Error ? error.message : String(error)
+      throw new FeedError("fetch-failed", `拉取订阅失败：${message}`)
     }
-    const message = error instanceof Error ? error.message : String(error)
-    throw new FeedError("fetch-failed", `拉取订阅失败：${message}`)
+  }
+
+  let response = await doFetch()
+  // 5xx 多为实例限额或上游抖动，隔 1 秒重试一次再判定
+  if (RETRYABLE_STATUSES.has(response.status)) {
+    await response.body?.cancel().catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    response = await doFetch()
   }
 
   if (response.status === 304) {
@@ -304,7 +341,12 @@ export async function fetchFeed(url: string, options: FetchFeedOptions = {}): Pr
     throw new FeedError("gone", "订阅源已失效（410）", 410)
   }
   if (!response.ok) {
-    throw new FeedError("fetch-failed", `拉取订阅失败（HTTP ${response.status}）`, response.status)
+    const detail = await upstreamErrorDetail(response)
+    throw new FeedError(
+      "fetch-failed",
+      detail ? `拉取订阅失败（HTTP ${response.status}）：${detail}` : `拉取订阅失败（HTTP ${response.status}）`,
+      response.status,
+    )
   }
 
   let xml: string

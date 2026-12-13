@@ -38,6 +38,8 @@ export interface RsshubSourceDef {
   /** 类型列与设置面板显示的来源名 */
   label: string
   fields: RsshubFieldDef[]
+  /** 实测持续连不上（上游反爬/下线/无数据）：不可新建，表单里置灰标注 */
+  unavailable?: boolean
 }
 
 export const RSSHUB_SOURCES: RsshubSourceDef[] = [
@@ -55,12 +57,13 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
       {
         key: "country",
         label: "国家/地区（可选）",
-        placeholder: "cn、us、hk、jp…；留空时从链接解析，否则默认 cn",
+        placeholder: "cn、us、hk、jp…；留空时从链接解析，否则默认 us",
       },
     ],
   },
   {
     target: "apkpure",
+    unavailable: true,
     category: "app-update",
     label: "APKPure",
     fields: [
@@ -96,6 +99,7 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
   },
   {
     target: "ipsw",
+    unavailable: true,
     category: "app-update",
     label: "IPSW.me",
     fields: [
@@ -113,6 +117,7 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
   },
   {
     target: "miui",
+    unavailable: true,
     category: "app-update",
     label: "MIUI",
     fields: [
@@ -170,12 +175,14 @@ export const RSSHUB_SOURCES: RsshubSourceDef[] = [
   },
   {
     target: "typhoon121",
+    unavailable: true,
     category: "weather",
     label: "深圳台风网",
     fields: [],
   },
   {
     target: "outagereport",
+    unavailable: true,
     category: "weather",
     label: "Outage.Report",
     fields: [
@@ -287,6 +294,15 @@ export function rsshubCategoryOf(target: RssHubTarget): RsshubSourceCategory | n
 
 export function rsshubSourcesOfCategory(category: RsshubSourceCategory): RsshubSourceDef[] {
   return RSSHUB_SOURCES.filter((s) => s.category === category)
+}
+
+/** 可新建的来源（实测连不上的上游不可用来源不在其中） */
+export function selectableRsshubSources(category: RsshubSourceCategory): RsshubSourceDef[] {
+  return RSSHUB_SOURCES.filter((s) => s.category === category && !s.unavailable)
+}
+
+export function isRsshubTargetUnavailable(target: RssHubTarget): boolean {
+  return SOURCE_BY_TARGET.get(target)?.unavailable ?? false
 }
 
 /** 表单字段值拼成存取的单个 source 字符串（空格分隔，空值跳过） */

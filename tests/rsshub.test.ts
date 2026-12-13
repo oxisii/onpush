@@ -6,6 +6,7 @@ import {
   parseYouTubeInput,
   rsshubRoute,
 } from "@/lib/following/rsshub"
+import { isRsshubTargetUnavailable, selectableRsshubSources } from "@/lib/following/rsshub-sources"
 
 const UC_ID = "UCXuqSBlHAE6Xw-yeJA0Tunw" // 24 位，UC 开头
 
@@ -93,7 +94,7 @@ describe("三类来源路由拼接", () => {
   it("App Store：手动国家 + App ID，纯数字 ID 补 id 前缀", () => {
     expect(rsshubRoute("appstore", "id310633997 us")).toBe("/apple/apps/update/us/id310633997")
     expect(rsshubRoute("appstore", "310633997 cn")).toBe("/apple/apps/update/cn/id310633997")
-    expect(rsshubRoute("appstore", "id310633997")).toBe("/apple/apps/update/cn/id310633997")
+    expect(rsshubRoute("appstore", "id310633997")).toBe("/apple/apps/update/us/id310633997")
   })
   it("App Store：粘贴应用链接自动解析国家 + ID，手动国家可覆盖", () => {
     expect(rsshubRoute("appstore", "https://apps.apple.com/us/app/whatsapp-messenger/id310633997")).toBe(
@@ -167,5 +168,31 @@ describe("三类来源路由拼接", () => {
     expect(rsshubRoute("nhk", "")).toBe("/nhk/news/en")
     expect(rsshubRoute("nhk", "zh")).toBe("/nhk/news/zh")
     expect(() => rsshubRoute("nhk", "xx")).toThrow(/语言/)
+  })
+})
+
+describe("实测不可用来源", () => {
+  it("上游反爬/下线/无数据的来源标记不可用", () => {
+    for (const target of ["apkpure", "ipsw", "miui", "typhoon121", "outagereport"] as const) {
+      expect(isRsshubTargetUnavailable(target)).toBe(true)
+    }
+    expect(isRsshubTargetUnavailable("appstore")).toBe(false)
+    expect(isRsshubTargetUnavailable("bbc")).toBe(false)
+  })
+
+  it("可新建列表里没有不可用来源", () => {
+    expect(selectableRsshubSources("app-update").map((s) => s.target)).toEqual([
+      "appstore",
+      "firefox",
+      "androidsdk",
+    ])
+    expect(selectableRsshubSources("weather").map((s) => s.target)).toEqual(["hko", "jma", "tqyb"])
+    expect(selectableRsshubSources("news").map((s) => s.target)).toEqual([
+      "bbc",
+      "reuters",
+      "engadget",
+      "9to5",
+      "nhk",
+    ])
   })
 })

@@ -11,7 +11,7 @@ import { appSettings } from "@/lib/db/schema/push-history"
 import { pushHistory } from "@/lib/db/schema/push-history"
 import { channels as channelsTable } from "@/lib/db/schema/channels"
 import { monitors as monitorsTable, heartbeats as heartbeatsTable } from "@/lib/db/schema/monitors"
-import { followings as followingsTable, followingChannels as followingChannelsTable } from "@/lib/db/schema/followings"
+import { followings as followingsTable, followingChannels as followingChannelsTable, followingItems as followingItemsTable } from "@/lib/db/schema/followings"
 import { scheduledPushes as scheduledPushesTable } from "@/lib/db/schema/schedules"
 import type { PushDb } from "@/lib/push"
 
@@ -61,6 +61,7 @@ function makeDb(opts: StubOptions = {}) {
     endpoints: [...(opts.endpoints ?? [])],
     followings: [...(opts.followings ?? [])],
     followingChannels: [],
+    followingItems: [],
     scheduledPushes: [...(opts.schedules ?? [])],
     pushHistory: [...(opts.history ?? [])],
     incidents: [...(opts.incidents ?? [])],
@@ -71,6 +72,7 @@ function makeDb(opts: StubOptions = {}) {
     [heartbeatsTable, "heartbeats"],
     [followingsTable, "followings"],
     [followingChannelsTable, "followingChannels"],
+    [followingItemsTable, "followingItems"],
     [scheduledPushesTable, "scheduledPushes"],
     [pushHistory, "pushHistory"],
   ])
@@ -119,6 +121,10 @@ function makeDb(opts: StubOptions = {}) {
           }
         }
         return {
+          onConflictDoNothing: async () => {
+            doInsert()
+            return []
+          },
           onConflictDoUpdate: async ({ set }: any) => {
             doInsert()
             if (table === appSettings && set && "value" in set) rows[v.key] = set.value
@@ -583,13 +589,39 @@ describe("管理类自然语言意图", () => {
   })
 
   it("新建追踪并挂到指定渠道", async () => {
-    const db = makeDb({ channels: [wxChannel, tgChannel] })
-    const req = makeReq(db, "帮我追踪 github 上的 owner/repo，推到个人微信", fakeModelAi(["个人微信"]))
-    const outcome = await processInboundText(req)
-    expect(outcome.handled && outcome.command).toBe("following_create(ai)")
-    expect(req.replies[0]).toContain("已新建追踪")
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () =>
+      new Response(
+        `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Release notes from owner/repo</title>
+<entry><id>tag:github.com,2008:Repository/1/v1.0.0</id><title>v1.0.0</title><link rel="alternate" href="https://github.com/owner/repo/releases/tag/v1.0.0"/></entry></feed>`,
+        { status: 200 },
+      )) as typeof fetch
+    try {
+      const db = makeDb({ channels: [wxChannel, tgChannel] })
+      const req = makeReq(db, "帮我追踪 github 上的 owner/repo，推到个人微信", fakeModelAi(["个人微信"]))
+      const outcome = await processInboundText(req)
+      expect(outcome.handled && outcome.command).toBe("following_create(ai)")
+      expect(req.replies[0]).toContain("已新建追踪")
     expect(db.data.followings.length).toBe(1)
     expect(db.data.followingChannels).toEqual([{ followingId: db.data.followings[0].id, channelId: "ch-wx" }])
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it("追踪来源拉不到时不创建并明示原因", async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response("not found", { status: 404 })) as typeof fetch
+    try {
+      const db = makeDb({ channels: [wxChannel] })
+      const req = makeReq(db, "帮我追踪 github 上的 owner/repo", fakeModelAi([]))
+      const outcome = await processInboundText(req)
+      expect(outcome.handled && outcome.command).toBe("following_create(ai)")
+      expect(req.replies[0]).toContain("未创建")
+      expect(db.data.followings.length).toBe(0)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 
   it("新建定时推送并可查询定时列表", async () => {
