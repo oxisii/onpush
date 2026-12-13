@@ -1,7 +1,7 @@
 import { BaseChannel, ChannelConfig, SendMessageOptions } from "./base"
-import { requireWebhook } from "./shared"
+import { fetchChannelJsonBudget, requireWebhook } from "./shared"
 import { generateBotSign } from "./sign"
-import { outboundFetch, validateOutboundPlatformUrl } from "@/lib/outbound"
+import { validateOutboundPlatformUrl } from "@/lib/outbound"
 
 interface DingTalkMessage {
   msgtype: string
@@ -113,20 +113,17 @@ export class DingTalkChannel extends BaseChannel {
         url = urlObj.toString()
       }
 
-      console.log('Sending DingTalk message to:', url)
-      console.log('Message:', message)
 
-      const response = await outboundFetch(url, {
+      const { response, data } = await fetchChannelJsonBudget(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(message),
       })
-
-      const data = await response.json() as { errcode: number, errmsg: string }
-      if (data.errcode !== 0) {
-        throw new Error(`钉钉消息推送失败: ${data.errmsg}`)
+      const parsed = data as { errcode: number, errmsg: string }
+      if (parsed.errcode !== 0) {
+        throw new Error(`钉钉消息推送失败: ${parsed.errcode}`)
       }
 
       return response

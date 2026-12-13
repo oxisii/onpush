@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   ensureSessionRecord,
+  getSessionRecord,
   listActiveSessions,
   revokeOtherSessions,
   revokeSessionById,
@@ -35,6 +36,39 @@ function collectParams(node: unknown, out: unknown[] = []): unknown[] {
   return out
 }
 
+function collectConditionParts(
+  node: unknown,
+  out: { pairs: Array<{ column: string | null; value: unknown }>; columns: string[] } = { pairs: [], columns: [] },
+  lastColumn: string | null = null,
+): { pairs: Array<{ column: string | null; value: unknown }>; columns: string[] } {
+  if (!node || typeof node !== "object") return out
+  const anyNode = node as any
+  if (anyNode.constructor?.name === "Param") {
+    out.pairs.push({ column: lastColumn, value: anyNode.value })
+    return out
+  }
+  const columnName =
+    typeof anyNode.name === "string" && anyNode.table ? (anyNode.name as string) : null
+  if (columnName && !out.columns.includes(columnName)) out.columns.push(columnName)
+  const chunks = anyNode.queryChunks
+  if (Array.isArray(chunks)) {
+    let col = lastColumn
+    for (const chunk of chunks) {
+      if (
+        chunk &&
+        typeof chunk === "object" &&
+        chunk.constructor?.name !== "Param" &&
+        typeof chunk.name === "string" &&
+        chunk.table
+      ) {
+        col = chunk.name
+      }
+      collectConditionParts(chunk, out, col)
+    }
+  }
+  return out
+}
+
 function sessionsDbStub(rows: SessionRecord[], captured: Record<string, any> = { updates: [] }) {
   return {
     db: {
@@ -42,7 +76,12 @@ function sessionsDbStub(rows: SessionRecord[], captured: Record<string, any> = {
         userSessions: {
           findFirst: async ({ where }: any) => {
             const params = collectParams(where)
-            return rows.find((r) => params.includes(r.id))
+            const byIdOnly = params.length === 1
+            return rows.find((r) =>
+              byIdOnly
+                ? params.includes(r.id)
+                : params.includes(r.id) && params.includes(r.userId),
+            )
           },
           findMany: async () => rows,
         },
@@ -51,16 +90,38 @@ function sessionsDbStub(rows: SessionRecord[], captured: Record<string, any> = {
         values: (v: unknown) => {
           captured.inserted = v
           return {
-            onConflictDoNothing: async () => {},
+            onConflictDoNothing: () => ({
+              returning: async () => {
+                const record = v as SessionRecord
+                if (rows.some((r) => r.id === record.id)) return []
+                rows.push(record)
+                return [record]
+              },
+            }),
           }
         },
       }),
       update: () => ({
         set: (patch: unknown) => ({
-          where: async (w: any) => {
-            const params = collectParams(w)
-            captured.updates.push({ id: (params.find((p) => typeof p === "string") as string) ?? "", set: patch })
-            return { meta: { changes: 1 } }
+          where: (w: any) => {
+            const { pairs, columns } = collectConditionParts(w)
+            if (columns.includes("revoked_at")) {
+              const userId = String(pairs.find((p) => p.column === "user_id")?.value ?? "")
+              const keepId = String(pairs.find((p) => p.column === "id")?.value ?? "")
+              const targets = rows.filter(
+                (r) => r.userId === userId && r.id !== keepId && r.revokedAt == null,
+              )
+              for (const target of targets) Object.assign(target, patch)
+              captured.updates.push(...targets.map((t) => ({ id: t.id, set: patch })))
+              return { returning: async () => targets.map((t) => ({ id: t.id })) }
+            }
+            const id = String(pairs.find((p) => p.column === "id")?.value ?? "")
+            const row = rows.find((r) => r.id === id)
+            if (row) {
+              Object.assign(row, patch)
+              captured.updates.push({ id, set: patch })
+            }
+            return { returning: async () => (row ? [row] : []) }
           },
         }),
       }),
@@ -185,5 +246,48 @@ describe("revokeOtherSessions", () => {
     const changes = await revokeOtherSessions(db, "u1", "current")
     expect(changes).toBe(2)
     expect(captured.updates.map((u: { id: string }) => u.id).sort()).toEqual(["other-1", "other-2"])
+    expect(rows.filter((r) => r.revokedAt != null).map((r) => r.id).sort()).toEqual([
+      "gone",
+      "other-1",
+      "other-2",
+    ])
+    expect(rows.find((r) => r.id === "current")!.revokedAt).toBeNull()
+  })
+
+  it("单条语句完成撤销，不逐行更新", async () => {
+    const rows = [record({ id: "current" }), record({ id: "a" }), record({ id: "b" })]
+    const { db, captured } = sessionsDbStub(rows)
+    await revokeOtherSessions(db, "u1", "current")
+    expect(captured.updates).toHaveLength(2)
+  })
+})
+
+describe("R06 未登记会话拒绝与登录登记", () => {
+  it("getSessionRecord 对未登记的 SID 返回空，不创建记录", async () => {
+    const { db, captured } = sessionsDbStub([])
+    const result = await getSessionRecord(db, { ...OPTS })
+    expect(result).toBeNull()
+    expect(captured.inserted).toBeUndefined()
+  })
+
+  it("getSessionRecord 只接受本人且未撤销的记录", async () => {
+    const rows = [record({ id: "abc123" })]
+    const { db } = sessionsDbStub(rows)
+    expect(await getSessionRecord(db, { ...OPTS, userId: "u1" })).not.toBeNull()
+    expect(await getSessionRecord(db, { ...OPTS, userId: "u2" })).toBeNull()
+  })
+
+  it("登录时 ensureSessionRecord 登记会话，后续 getSessionRecord 接受", async () => {
+    const { db } = sessionsDbStub([])
+    const registered = await ensureSessionRecord(db, { ...OPTS })
+    expect(registered).not.toBeNull()
+    expect(await getSessionRecord(db, { ...OPTS })).not.toBeNull()
+  })
+
+  it("改密撤销后未登记的旧 JWT 无法补登记", async () => {
+    const rows = [record({ id: "abc123" })]
+    const { db } = sessionsDbStub(rows)
+    await revokeOtherSessions(db, "u1", "keep")
+    expect(await getSessionRecord(db, { ...OPTS })).toBeNull()
   })
 })

@@ -70,7 +70,7 @@ describe("渠道列表状态：双向通道适用项", () => {
 
   it("Telegram 已设置 webhook 即已连接，接收人与授权合并成一条", () => {
     const status = buildChannelStatus(
-      { type: "telegram", botToken: "123:abc", secret: "secret_value", chatId: "555" },
+      { type: "telegram", botToken: "123:abc", secret: "S".repeat(32), chatId: "555" },
       { timezone: TIMEZONE, now: NOW, lastInboundAt: "2026-12-12T13:30:00.000Z" },
     )
     expect(status.bidirectional).toBe(true)
@@ -145,14 +145,14 @@ describe("渠道列表状态：双向通道适用项", () => {
 
   it("停用只在停用时出现，排在最前不被裁掉", () => {
     const status = buildChannelStatus(
-      { type: "telegram", status: "inactive", botToken: "t", secret: "s", chatId: "1" },
+      { type: "telegram", status: "inactive", botToken: "t", secret: "S".repeat(32), chatId: "1" },
       { timezone: TIMEZONE, now: NOW },
     )
     expect(labels(status.chips)).toEqual(["已停用", "已连接", "授权 1 人"])
     expect(chipOf(status.chips, "disabled")?.detail).toContain("不再推送")
 
     const active = buildChannelStatus(
-      { type: "telegram", status: "active", botToken: "t", secret: "s", chatId: "1" },
+      { type: "telegram", status: "active", botToken: "t", secret: "S".repeat(32), chatId: "1" },
       { timezone: TIMEZONE, now: NOW },
     )
     expect(chipOf(active.chips, "disabled")).toBeUndefined()

@@ -821,7 +821,7 @@ describe("测试指令", () => {
         { userId: "u1", channelId: "tg1", now: NOW },
       )
       expect(result.text).toContain("测试推送发送失败")
-      expect(result.text).toContain("bot was blocked")
+      expect(result.text).toContain("Telegram 消息推送失败: HTTP 403")
       expect(result.text.endsWith("。")).toBe(false)
       expect(result.flushStash).toBe(false)
     } finally {

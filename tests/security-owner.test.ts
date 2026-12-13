@@ -54,7 +54,11 @@ vi.mock("@/lib/db", () => ({
     insert: () => ({
       values: (v: any) => {
         state.inserted = v
-        return {}
+        return {
+          onConflictDoNothing: () => ({
+            returning: async () => [v],
+          }),
+        }
       },
     }),
     delete: (table: unknown) => ({

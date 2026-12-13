@@ -61,7 +61,6 @@ export class TelegramChannel extends BaseChannel {
       throw new Error("缺少 Bot Token 或 Chat ID")
     }
     
-    console.log('sendTelegramMessage message:', message)
 
     const apiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`
     validateOutboundPlatformUrl("telegram", apiUrl)
@@ -71,10 +70,7 @@ export class TelegramChannel extends BaseChannel {
         ...message,
         chat_id: chatId,
       },
-      async (res) => {
-        const data = await res.json() as { description: string }
-        return `Telegram 消息推送失败: ${data.description}`
-      }
+      (_text, status) => `Telegram 消息推送失败: HTTP ${status}`
     )
 
     return response

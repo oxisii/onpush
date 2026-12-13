@@ -15,14 +15,13 @@ import { runScheduledPushes } from "../lib/schedules/run"
 import { runFollowingSweep } from "../lib/following/run"
 import { readRsshubConfig } from "../lib/following/rsshub-config"
 import { cleanupExpiredPushHistory } from "../lib/push-history"
+import { cleanupExpiredCounters } from "../lib/rate-limit"
 import { runDailyReportDelivery } from "../lib/daily-report"
 import { runWeeklyReportTask } from "../lib/weekly-report"
 import {
   getTaskIntervals,
-  getTaskLastRun,
   getTickIntervalMinutes,
-  isTaskDue,
-  markTaskRan,
+  claimTaskRun,
   type ScheduledTaskKey,
 } from "../lib/task-schedule"
 
@@ -39,20 +38,18 @@ export default {
     const intervals = await getTaskIntervals(db, tickMinutes)
 
     const runTask = async (task: string, intervalMinutes: number, fn: () => Promise<unknown>) => {
+      let claimed = false
       try {
-        const lastRun = await getTaskLastRun(db, task)
-        if (!isTaskDue(lastRun, intervalMinutes, now)) return
+        claimed = await claimTaskRun(db, task, intervalMinutes, now)
       } catch (error) {
-        console.warn(`[tasks] read last run failed for ${task}, running anyway`, error)
+        console.warn(`[tasks] claim failed for ${task}, running anyway`, error)
+        claimed = true
       }
+      if (!claimed) return
       try {
         await fn()
       } catch (error) {
         console.warn(`[tasks] ${task} failed`, error)
-      } finally {
-        await markTaskRan(db, task, now).catch((error) => {
-          console.warn(`[tasks] mark last run failed for ${task}`, error)
-        })
       }
     }
 
@@ -69,7 +66,12 @@ export default {
     )
     ctx.waitUntil(task("heartbeat", () => runHeartbeatSweep(db, now)))
     ctx.waitUntil(task("scheduled_push", () => runScheduledPushes(db, now)))
-    ctx.waitUntil(task("history_cleanup", () => cleanupExpiredPushHistory(db, now)))
+    ctx.waitUntil(
+      task("history_cleanup", async () => {
+        await cleanupExpiredPushHistory(db, now)
+        await cleanupExpiredCounters(db, now)
+      }),
+    )
     ctx.waitUntil(task("digest_delivery", () => runDailyReportDelivery(db, now)))
     ctx.waitUntil(task("weekly_report", () => runWeeklyReportTask(db, now)))
     ctx.waitUntil(task("weixin_poll", () => pollWeixinChannels(env)))

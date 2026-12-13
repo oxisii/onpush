@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { claimTaskRun } from "@/lib/task-schedule"
 import {
   cronExpressionFor,
   DEFAULT_CRON_INTERVAL_MINUTES,
@@ -165,5 +166,50 @@ describe("设置界面档位", () => {
     expect(formatIntervalMinutes(30)).toBe("30 分钟")
     expect(formatIntervalMinutes(60)).toBe("1 小时")
     expect(formatIntervalMinutes(1440)).toBe("24 小时")
+  })
+})
+
+describe("R09 任务认领原子化", () => {
+  it("首次认领成功，间隔内重复认领失败，到期后可再次认领", async () => {
+    function claimDb() {
+      const rows: Record<string, string> = {}
+      const db = {
+        all: async (query: any) => {
+          const paramNodes: string[] = []
+          const walk = (node: any) => {
+            if (node == null) return
+            if (typeof node === "string" || typeof node === "number") {
+              paramNodes.push(String(node))
+              return
+            }
+            if (typeof node !== "object") return
+            if (node.constructor?.name === "Param") {
+              paramNodes.push(String(node.value))
+              return
+            }
+            if (Array.isArray(node.value)) return
+            if (Array.isArray(node.queryChunks)) node.queryChunks.forEach(walk)
+          }
+          walk(query)
+          const [key, value, , dueBefore] = paramNodes
+          if (rows[key] === undefined) {
+            rows[key] = value
+            return [{ key }]
+          }
+          if (rows[key] <= dueBefore) {
+            rows[key] = value
+            return [{ key }]
+          }
+          return []
+        },
+      }
+      return { db, rows }
+    }
+
+    const { db } = claimDb()
+    const first = new Date("2026-12-12T12:00:00.000Z")
+    expect(await claimTaskRun(db as any, "monitor", 5, first)).toBe(true)
+    expect(await claimTaskRun(db as any, "monitor", 5, new Date(first.getTime() + 60_000))).toBe(false)
+    expect(await claimTaskRun(db as any, "monitor", 5, new Date(first.getTime() + 6 * 60_000))).toBe(true)
   })
 })

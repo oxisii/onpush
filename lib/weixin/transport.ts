@@ -1,4 +1,5 @@
 import { outboundFetch } from "@/lib/outbound"
+import { readStreamLimited, HttpBodyLimitError } from "@/lib/http-body"
 
 const MAX_RESPONSE_BYTES = 32 * 1024
 
@@ -37,11 +38,34 @@ export function requestHeaders(env: WeixinRuntimeEnv, { token, json = false }: {
   return headers
 }
 
-export async function readJson(response: Response, maxBytes = MAX_RESPONSE_BYTES) {
+export async function readJson(response: Response, maxBytes = MAX_RESPONSE_BYTES, timeoutMs = 10_000) {
   const contentLength = Number(response.headers.get("Content-Length") || 0)
   if (contentLength > maxBytes) throw new Error("weixin_response_too_large")
-  const raw = await response.text()
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("weixin_response_too_large")
+  if (!response.body) {
+    const raw = await response.text()
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("weixin_response_too_large")
+    try {
+      return JSON.parse(raw) as Record<string, unknown>
+    } catch {
+      throw new Error("invalid_weixin_response")
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      response.body?.cancel().catch(() => undefined)
+      reject(new Error("weixin_response_timeout"))
+    }, timeoutMs)
+  })
+  let raw: string
+  try {
+    raw = await Promise.race([readStreamLimited(response.body, maxBytes), deadline])
+  } catch (error) {
+    if (error instanceof HttpBodyLimitError) throw new Error("weixin_response_too_large")
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
   try {
     return JSON.parse(raw) as Record<string, unknown>
   } catch {

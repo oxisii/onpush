@@ -57,6 +57,26 @@ function channelErrorMessage(error: unknown): string {
     : message
 }
 
+/** 公开能力入口（端点/Bark）对外只回固定错误，不透出上游文本 */
+function isPublicEntrySource(source?: PushSourceMeta): boolean {
+  return source?.type === "endpoint" || source?.type === "bark"
+}
+
+function sanitizePublicPushResult(result: DetailedPushResult): DetailedPushResult {
+  if (result.ok) return result
+  const details = result.details.map((d) =>
+    d.ok || d.status === "skip" || d.status === "hold" ? d : { ...d, message: "推送失败" },
+  )
+  return {
+    ...result,
+    details,
+    message:
+      result.failedCount === result.total
+        ? "推送失败"
+        : `${result.successCount}/${result.total} 个渠道推送成功，失败：推送失败`,
+  }
+}
+
 type ChannelRow = typeof channels.$inferSelect
 
 export async function resolveEndpointChannels(
@@ -300,7 +320,7 @@ export async function sendToChannels(
         details,
       }
   await recordPushHistory(db, { source, messageObj, details, ok: result.ok, eventType: event })
-  return result
+  return isPublicEntrySource(source) ? sanitizePublicPushResult(result) : result
 }
 
 export async function sendToEndpoint(
@@ -358,7 +378,7 @@ export async function pushToEndpointId(
     return {
       ok: false,
       status: 500,
-      message: error instanceof Error ? error.message : "推送失败",
+      message: isPublicEntrySource(source) ? "推送失败" : error instanceof Error ? error.message : "推送失败",
     }
   }
 }

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { getDb } from "@/lib/db"
 import { users } from "@/lib/db/schema"
-import { ensureSessionRecord, sessionRecordId } from "@/lib/session-store"
+import { getSessionRecord, sessionRecordId } from "@/lib/session-store"
 
 function clientIp(h: Headers): string | null {
   const forwarded = h.get("x-forwarded-for")
@@ -20,7 +20,7 @@ export async function getValidSession(): Promise<Session | null> {
   if (!sid || !session.expires) return null
   const h = await headers()
   const recordId = await sessionRecordId(sid)
-  const record = await ensureSessionRecord(getDb(), {
+  const record = await getSessionRecord(getDb(), {
     id: recordId,
     userId,
     expiresAt: new Date(session.expires),

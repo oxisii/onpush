@@ -29,12 +29,12 @@ export class DiscordChannel extends BaseChannel {
     const webhook = requireWebhook(options, "缺少 Discord Webhook 地址")
     validateOutboundPlatformUrl("discord", webhook)
 
-    console.log('sendDiscordMessage message:', message)
 
-    const response = await postChannelJson(webhook, message, async (res) => {
-      const text = await res.text()
-      return `Discord 消息推送失败: ${text}`
-    })
+    const response = await postChannelJson(
+      webhook,
+      message,
+      (_text, status) => `Discord 消息推送失败: HTTP ${status}`,
+    )
 
     return response
   }

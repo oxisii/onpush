@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/session-store", () => ({
   ensureSessionRecord: async () => stubs.record,
+  getSessionRecord: async () => stubs.record,
   sessionRecordId: async (sid: string) => `sha-${sid}`,
 }))
 

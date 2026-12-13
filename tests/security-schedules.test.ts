@@ -4,6 +4,7 @@ import {
   MAX_SCHEDULE_ATTEMPTS,
   runScheduledPushes,
   claimDueScheduledPushes,
+  processClaimedJob,
 } from "@/lib/schedules/run"
 import type { PushDb } from "@/lib/push"
 
@@ -52,11 +53,16 @@ function job(overrides: Partial<JobRow> = {}): JobRow {
 
 function collectParams(node: any, out: unknown[] = []): unknown[] {
   if (node == null) return out
+  if (typeof node === "string" || typeof node === "number" || typeof node === "boolean") {
+    out.push(node)
+    return out
+  }
   if (typeof node !== "object") return out
   if (node.constructor?.name === "Param") {
     out.push(node.value)
     return out
   }
+  if (Array.isArray(node.value)) return out
   const chunks = node.queryChunks
   if (Array.isArray(chunks)) {
     for (const chunk of chunks) collectParams(chunk, out)
@@ -64,44 +70,67 @@ function collectParams(node: any, out: unknown[] = []): unknown[] {
   return out
 }
 
+function collectSqlText(node: any): string {
+  if (node == null) return ""
+  if (typeof node === "string") return node
+  if (typeof node !== "object") return "?"
+  if (node.constructor?.name === "Param") return "?"
+  if (Array.isArray(node.value)) return node.value.join("")
+  const chunks = node.queryChunks
+  if (Array.isArray(chunks)) return chunks.map(collectSqlText).join("")
+  return ""
+}
+
 function scheduleDb(rows: JobRow[]) {
   const db = {
     query: {
       appSettings: { findFirst: async () => undefined },
     },
+    all: async (query: any) => {
+      const sqlText = collectSqlText(query)
+      if (!sqlText.includes("UPDATE scheduled_pushes")) return []
+      const params = collectParams(query)
+      const strings = params.filter((p) => typeof p === "string") as string[]
+      const limit = Number(params.find((p) => typeof p === "number") ?? 50)
+      const nowIso = strings[0]
+      const leaseCutoff = strings[2]
+      const claimed = rows
+        .filter(
+          (row) =>
+            row.fireAt <= nowIso &&
+            (row.status === "pending" ||
+              (row.status === "sending" && (row.updatedAt ?? "") <= leaseCutoff)),
+        )
+        .sort((a, b) =>
+          a.fireAt < b.fireAt ? -1 : a.fireAt > b.fireAt ? 1 : a.id.localeCompare(b.id),
+        )
+        .slice(0, limit)
+      for (const row of claimed) {
+        row.status = "sending"
+        row.attempts += 1
+        row.updatedAt = nowIso
+      }
+      return claimed.map((row) => ({ ...row }))
+    },
     update: (table: any) => ({
       set: (values: any) => ({
         where: (condition: any) => {
           const params = collectParams(condition)
-          if (table === scheduledPushes && params.length >= 4 && params[1] === "pending") {
-            const nowIso = String(params[0])
-            const leaseCutoff = String(params[3])
-            const claimed = rows
-              .filter(
-                (row) =>
-                  row.fireAt <= nowIso &&
-                  (row.status === "pending" ||
-                    (row.status === "sending" && (row.updatedAt ?? "") <= leaseCutoff)),
-              )
-              .map((row) => {
-                row.status = "sending"
-                row.attempts += 1
-                row.updatedAt = nowIso
-                return { ...row }
-              })
-            return {
-              returning: async () => claimed,
-              then: async (resolve: any) => resolve(claimed),
-            }
-          }
+          const id = params.find(
+            (p) => typeof p === "string" && rows.some((r) => r.id === p),
+          ) as string
+          const row = rows.find((r) => r.id === id)
+          const ownsLease =
+            row != null &&
+            row.status === "sending" &&
+            params.includes("sending") &&
+            params.includes(row.updatedAt ?? "")
           const apply = () => {
-            const id = params[params.length - 1]
-            const row = rows.find((r) => r.id === id)
-            if (row) Object.assign(row, values)
+            if (ownsLease && row) Object.assign(row, values)
             return row
           }
           return {
-            returning: async () => [apply()].filter(Boolean),
+            returning: async () => (ownsLease && row ? [apply()] : []),
             then: async (resolve: any) => resolve(apply()),
             catch: async () => undefined,
           }
@@ -185,5 +214,49 @@ describe("F15 定时推送原子认领", () => {
     expect(claimed).toHaveLength(2)
     expect(rows.map((r) => r.status)).toEqual(["sending", "sending"])
     expect(rows.map((r) => r.attempts)).toEqual([1, 1])
+  })
+})
+
+describe("R09 认领排序限量与租约令牌", () => {
+  it("超过一批时只认领前 50 条，剩余不消耗尝试次数", async () => {
+    const rows: JobRow[] = []
+    for (let i = 0; i < 60; i++) {
+      rows.push(job({ id: `j${String(i).padStart(2, "0")}` }))
+    }
+    const { db } = scheduleDb(rows)
+    const claimed = await claimDueScheduledPushes(db, T0)
+    expect(claimed).toHaveLength(50)
+    expect(rows.slice(0, 50).every((r) => r.status === "sending" && r.attempts === 1)).toBe(true)
+    expect(rows.slice(50).every((r) => r.status === "pending" && r.attempts === 0)).toBe(true)
+  })
+
+  it("认领按到期时间与 id 排序", async () => {
+    const rows = [
+      job({ id: "j-b", fireAt: new Date(T0.getTime() - 30_000).toISOString() }),
+      job({ id: "j-a", fireAt: new Date(T0.getTime() - 30_000).toISOString() }),
+      job({ id: "j-c", fireAt: new Date(T0.getTime() - 90_000).toISOString() }),
+    ]
+    const { db } = scheduleDb(rows)
+    const claimed = await claimDueScheduledPushes(db, T0)
+    expect(claimed.map((c) => c.id)).toEqual(["j-c", "j-a", "j-b"])
+  })
+
+  it("租约过期被重新认领后，旧执行者的回写不生效", async () => {
+    const { db, rows } = scheduleDb([job()])
+    const first = await claimDueScheduledPushes(db, T0)
+    expect(first).toHaveLength(1)
+    const later = new Date(T0.getTime() + 11 * 60_000)
+    const second = await claimDueScheduledPushes(db, later)
+    expect(second).toHaveLength(1)
+
+    await processClaimedJob(db, first[0], "UTC", new Date(T0.getTime() + 12 * 60_000))
+    expect(rows[0].sentAt).toBeNull()
+    expect(rows[0].status).toBe("sending")
+    expect(rows[0].updatedAt).toBe(later.toISOString())
+
+    await processClaimedJob(db, second[0], "UTC", new Date(T0.getTime() + 12 * 60_000))
+    expect(rows[0].status).toBe("sent")
+    expect(rows[0].sentAt).toBe(new Date(T0.getTime() + 12 * 60_000).toISOString())
+    expect(pushToTarget).toHaveBeenCalledTimes(2)
   })
 })

@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getDb } from "@/lib/db"
-import { pingHeartbeat } from "@/lib/monitors/heartbeats"
-import { allowHeartbeatPing } from "@/lib/rate-limit"
+import { handleHeartbeatPing } from "@/lib/monitors/heartbeats"
 
 async function handle(_request: NextRequest, id: string) {
   const db = getDb()
-  if (!(await allowHeartbeatPing(db, id))) {
+  const outcome = await handleHeartbeatPing(db, id)
+  if (outcome === "rate_limited") {
     return NextResponse.json({ error: "请求过于频繁" }, { status: 429 })
   }
-  const ok = await pingHeartbeat(db, id)
-  if (!ok) {
+  if (outcome === "not_found") {
     return new NextResponse("not found", { status: 404 })
   }
   return NextResponse.json({ ok: true, pong: new Date().toISOString() })

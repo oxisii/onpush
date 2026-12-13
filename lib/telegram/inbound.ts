@@ -1,4 +1,5 @@
 import type { channels } from "@/lib/db/schema/channels"
+import { appSettings } from "@/lib/db/schema/push-history"
 import { processInboundText, type InboundOutcome } from "@/lib/commands/engine"
 import { flushMutedStash } from "@/lib/commands/reply"
 import type { PushDb } from "@/lib/push"
@@ -6,6 +7,25 @@ import { sendTelegramText } from "./api"
 import { syncTelegramChatMenu } from "./menu"
 
 type ChannelRow = typeof channels.$inferSelect
+
+/** 同一渠道同一 update_id 的短期幂等：首次见到返回 true，重复投递返回 false */
+export async function claimTelegramUpdate(
+  db: PushDb,
+  channelId: string,
+  updateId: number,
+  now = new Date(),
+): Promise<boolean> {
+  const inserted = await db
+    .insert(appSettings)
+    .values({
+      key: `tgdedup:${channelId}:${updateId}`,
+      value: now.toISOString(),
+      updatedAt: now.toISOString(),
+    })
+    .onConflictDoNothing()
+    .returning()
+  return inserted.length > 0
+}
 
 interface TelegramChat {
   id: number | string

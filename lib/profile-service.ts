@@ -44,6 +44,58 @@ export async function hasAnyUser(db: PushDb): Promise<boolean> {
   return user != null
 }
 
+export const OWNER_PLACEHOLDER_KEY = "owner_user_id"
+export const GITHUB_INIT_CLAIM_KEY = "github_init_claim"
+
+/** 空库初始化原子占位：插入成功者独得初始化权，失败说明已被他人占位 */
+export async function claimInstanceInit(
+  db: PushDb,
+  ownerId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const inserted = await db
+    .insert(appSettings)
+    .values({ key: OWNER_PLACEHOLDER_KEY, value: ownerId, updatedAt: now.toISOString() })
+    .onConflictDoNothing()
+    .returning()
+  return inserted.length > 0
+}
+
+export async function releaseInstanceInit(db: PushDb, ownerId: string): Promise<void> {
+  await db
+    .delete(appSettings)
+    .where(and(eq(appSettings.key, OWNER_PLACEHOLDER_KEY), eq(appSettings.value, ownerId)))
+}
+
+/** GitHub 空库初始化占位：同一 GitHub 身份重试放行，其他身份拒绝 */
+export async function claimGithubInit(
+  db: PushDb,
+  githubId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const inserted = await db
+    .insert(appSettings)
+    .values({ key: GITHUB_INIT_CLAIM_KEY, value: githubId, updatedAt: now.toISOString() })
+    .onConflictDoNothing()
+    .returning()
+  if (inserted.length > 0) return true
+  const existing = await db.query.appSettings.findFirst({
+    where: eq(appSettings.key, GITHUB_INIT_CLAIM_KEY),
+  })
+  return existing?.value === githubId
+}
+
+/** GitHub 空库初始化的门禁：部署者可用 DISABLE_REGISTER 关闭或用 GITHUB_INIT_ALLOWED_ID 预指定账号 */
+export function githubInitAllowed(
+  githubId: string,
+  env: { DISABLE_REGISTER?: string; GITHUB_INIT_ALLOWED_ID?: string },
+): boolean {
+  if (env.DISABLE_REGISTER === "true") return false
+  const allowedId = env.GITHUB_INIT_ALLOWED_ID?.trim()
+  if (allowedId && allowedId !== githubId) return false
+  return true
+}
+
 export function resolveGithubSigninDecision(
   state: { anyUser: boolean; boundId: string | null },
   githubId: string,

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 import { userSessions } from "@/lib/db/schema"
 import type { PushDb } from "@/lib/push"
 
@@ -33,24 +33,7 @@ export async function ensureSessionRecord(
   const existing = await db.query.userSessions.findFirst({
     where: eq(userSessions.id, opts.id),
   })
-  if (existing) {
-    if (existing.revokedAt != null) return null
-    if (existing.expiresAt.getTime() <= now.getTime()) return null
-    const nextExpires =
-      opts.expiresAt.getTime() > existing.expiresAt.getTime() ? opts.expiresAt : existing.expiresAt
-    const shouldTouch =
-      existing.lastActiveAt == null ||
-      now.getTime() - existing.lastActiveAt.getTime() >= TOUCH_INTERVAL_MS ||
-      nextExpires.getTime() !== existing.expiresAt.getTime()
-    if (shouldTouch) {
-      await db
-        .update(userSessions)
-        .set({ lastActiveAt: now, expiresAt: nextExpires })
-        .where(eq(userSessions.id, opts.id))
-      return { ...existing, lastActiveAt: now, expiresAt: nextExpires }
-    }
-    return existing
-  }
+  if (existing) return acceptExistingRecord(db, existing, opts, now)
   const record: SessionRecord = {
     id: opts.id,
     userId: opts.userId,
@@ -61,8 +44,58 @@ export async function ensureSessionRecord(
     ip: opts.ip ?? null,
     revokedAt: null,
   }
-  await db.insert(userSessions).values(record).onConflictDoNothing()
-  return record
+  const inserted = await db.insert(userSessions).values(record).onConflictDoNothing().returning()
+  if (inserted.length === 0) {
+    const raced = await db.query.userSessions.findFirst({
+      where: eq(userSessions.id, opts.id),
+    })
+    return raced ? acceptExistingRecord(db, raced, opts, now) : null
+  }
+  return inserted[0]
+}
+
+/** 只接受已登记的会话记录，不创建：撤销后未登记的旧 JWT 无法再补登记 */
+export async function getSessionRecord(
+  db: PushDb,
+  opts: {
+    id: string
+    userId: string
+    expiresAt: Date
+    userAgent?: string | null
+    ip?: string | null
+    now?: Date
+  },
+): Promise<SessionRecord | null> {
+  const now = opts.now ?? new Date()
+  const existing = await db.query.userSessions.findFirst({
+    where: and(eq(userSessions.id, opts.id), eq(userSessions.userId, opts.userId)),
+  })
+  if (!existing) return null
+  return acceptExistingRecord(db, existing, opts, now)
+}
+
+async function acceptExistingRecord(
+  db: PushDb,
+  existing: SessionRecord,
+  opts: { expiresAt: Date },
+  now: Date,
+): Promise<SessionRecord | null> {
+  if (existing.revokedAt != null) return null
+  if (existing.expiresAt.getTime() <= now.getTime()) return null
+  const nextExpires =
+    opts.expiresAt.getTime() > existing.expiresAt.getTime() ? opts.expiresAt : existing.expiresAt
+  const shouldTouch =
+    existing.lastActiveAt == null ||
+    now.getTime() - existing.lastActiveAt.getTime() >= TOUCH_INTERVAL_MS ||
+    nextExpires.getTime() !== existing.expiresAt.getTime()
+  if (shouldTouch) {
+    await db
+      .update(userSessions)
+      .set({ lastActiveAt: now, expiresAt: nextExpires })
+      .where(eq(userSessions.id, existing.id))
+    return { ...existing, lastActiveAt: now, expiresAt: nextExpires }
+  }
+  return existing
 }
 
 export async function listActiveSessions(db: PushDb, userId: string, now = new Date()) {
@@ -90,17 +123,16 @@ export async function revokeOtherSessions(
   keepId: string,
   now = new Date(),
 ): Promise<number> {
-  const rows = await db.query.userSessions.findMany({
-    where: eq(userSessions.userId, userId),
-  })
-  let changes = 0
-  for (const row of rows) {
-    if (row.id === keepId || row.revokedAt != null) continue
-    await db
-      .update(userSessions)
-      .set({ revokedAt: now })
-      .where(eq(userSessions.id, row.id))
-    changes++
-  }
-  return changes
+  const revoked = await db
+    .update(userSessions)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(userSessions.userId, userId),
+        ne(userSessions.id, keepId),
+        isNull(userSessions.revokedAt),
+      ),
+    )
+    .returning({ id: userSessions.id })
+  return revoked.length
 }

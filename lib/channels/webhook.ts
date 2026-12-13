@@ -82,12 +82,17 @@ export class WebhookChannel extends BaseChannel {
         fetchOptions.body = message.body
       }
 
-      const response = await outboundFetch(url, fetchOptions)
+      const response = await outboundFetch(url, {
+        ...fetchOptions,
+        signal: AbortSignal.timeout(10_000),
+      })
 
       if (!response.ok) {
+        response.body?.cancel().catch(() => undefined)
         throw new Error(`Webhook 请求失败: HTTP ${response.status}`)
       }
 
+      response.body?.cancel().catch(() => undefined)
       return response
     } catch (error) {
       console.error('Webhook error:', error)

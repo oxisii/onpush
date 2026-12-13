@@ -9,13 +9,16 @@ import { users, accounts } from "@/lib/db/schema";
 import { authSchema } from "./validation";
 import { generateAvatarUrl } from "./avatar";
 import {
+    claimGithubInit,
     findGithubBinding,
+    githubInitAllowed,
     hasAnyUser,
     resolveGithubSigninDecision,
     setGithubLogin,
     verifyCredentialsAndUpgrade,
 } from "./profile-service";
 import { consumeRateLimit, LOGIN_RATE_LIMIT, LOGIN_IP_RATE_LIMIT } from "./rate-limit";
+import { ensureSessionRecord, sessionRecordId } from "./session-store";
 import { AUTH_SESSION_MAX_AGE, authCookies } from "./auth-cookies";
 
 export const {
@@ -95,12 +98,20 @@ export const {
                     const db = getDb()
                     const binding = await findGithubBinding(db)
                     const anyUser = await hasAnyUser(db)
+                    const githubId = String(account.providerAccountId)
+                    if (!anyUser) {
+                        if (!githubInitAllowed(githubId, {
+                            DISABLE_REGISTER: process.env.DISABLE_REGISTER,
+                            GITHUB_INIT_ALLOWED_ID: process.env.GITHUB_INIT_ALLOWED_ID,
+                        })) return false
+                        if (!(await claimGithubInit(db, githubId))) return false
+                    }
                     const decision = resolveGithubSigninDecision(
                         {
                             anyUser,
                             boundId: binding?.providerAccountId ?? null,
                         },
-                        String(account.providerAccountId),
+                        githubId,
                     )
                     if (decision === "deny") return false
                     if (typeof profile?.login === "string" && profile.login) {
@@ -127,6 +138,16 @@ export const {
                     token.username = user.username
                     token.image = user.image || generateAvatarUrl(token.name as string)
                     token.sid = token.sid ?? crypto.randomUUID()
+                    try {
+                        const recordId = await sessionRecordId(token.sid as string)
+                        await ensureSessionRecord(getDb(), {
+                            id: recordId,
+                            userId: String(token.id),
+                            expiresAt: new Date(Date.now() + AUTH_SESSION_MAX_AGE * 1000),
+                        })
+                    } catch (error) {
+                        console.warn("[auth] session persist failed", error)
+                    }
                 }
                 return token
             },

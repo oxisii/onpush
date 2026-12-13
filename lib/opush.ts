@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getDb } from "@/lib/db"
 import { pushToEndpointId } from "@/lib/push"
+import { readRequestBodyLimited, HttpBodyLimitError } from "@/lib/http-body"
 
 /**
  * Opush 兼容推送地址的参数归一化。
@@ -50,19 +51,39 @@ function buildOpushPayload(
   return payload
 }
 
+const OPUSH_BODY_LIMIT_BYTES = 64 * 1024
+
 async function readPostPayload(request: Request): Promise<Record<string, any>> {
   const contentType = request.headers.get("content-type") || ""
+  let raw: string
+  try {
+    raw = await readRequestBodyLimited(request, OPUSH_BODY_LIMIT_BYTES)
+  } catch (error) {
+    if (error instanceof HttpBodyLimitError) throw error
+    return {}
+  }
   if (contentType.includes("application/json")) {
     try {
-      const json = (await request.json()) as Record<string, any>
+      const json = JSON.parse(raw || "{}") as Record<string, any>
       return json && typeof json === "object" ? json : {}
     } catch {
       return {}
     }
   }
-  if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    const payload: Record<string, any> = {}
+    for (const [key, value] of new URLSearchParams(raw).entries()) {
+      payload[key] = value
+    }
+    return payload
+  }
+  if (contentType.includes("multipart/form-data")) {
     try {
-      const form = await request.formData()
+      const form = await new Request(request.url, {
+        method: "POST",
+        headers: request.headers,
+        body: raw,
+      }).formData()
       const payload: Record<string, any> = {}
       for (const [key, value] of form.entries()) {
         payload[key] = typeof value === "string" ? value : String(value)
@@ -72,13 +93,8 @@ async function readPostPayload(request: Request): Promise<Record<string, any>> {
       return {}
     }
   }
-  // 兜底：尝试按文本读取后当作 body
-  try {
-    const text = await request.text()
-    return text ? { body: text } : {}
-  } catch {
-    return {}
-  }
+  // 兜底：按文本当作 body
+  return raw ? { body: raw } : {}
 }
 
 export async function handleOpushPush(
@@ -109,9 +125,15 @@ export async function handleOpushPush(
       { status: result.ok ? 200 : result.status },
     )
   } catch (error) {
+    if (error instanceof HttpBodyLimitError) {
+      return NextResponse.json(
+        { code: 413, message: "请求体过大" },
+        { status: 413 },
+      )
+    }
     console.error(tag, error)
     return NextResponse.json(
-      { code: 500, message: error instanceof Error ? error.message : "推送失败" },
+      { code: 500, message: "推送失败" },
       { status: 500 },
     )
   }

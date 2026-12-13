@@ -3,8 +3,11 @@ import { getDb } from "@/lib/db"
 import { verifyMcpKey } from "@/lib/mcp/keys"
 import { consumeRateLimit, MCP_RATE_LIMIT } from "@/lib/rate-limit"
 import { createMcpServer } from "@/lib/mcp/server"
+import { readRequestBodyLimited, HttpBodyLimitError } from "@/lib/http-body"
 
 export const dynamic = "force-dynamic"
+
+const MCP_BODY_LIMIT_BYTES = 1024 * 1024
 
 function unauthorized(): Response {
   return new Response(JSON.stringify({ error: "unauthorized" }), {
@@ -47,7 +50,19 @@ export async function POST(req: Request) {
   })
   await server.connect(transport)
   try {
-    return await transport.handleRequest(req)
+    let bounded = req
+    try {
+      const raw = await readRequestBodyLimited(req, MCP_BODY_LIMIT_BYTES)
+      bounded = new Request(req.url, { method: "POST", headers: req.headers, body: raw })
+    } catch (error) {
+      if (error instanceof HttpBodyLimitError) {
+        return new Response(JSON.stringify({ error: "请求体过大" }), {
+          status: 413,
+          headers: { "content-type": "application/json" },
+        })
+      }
+    }
+    return await transport.handleRequest(bounded)
   } finally {
     await transport.close().catch(() => undefined)
   }

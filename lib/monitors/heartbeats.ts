@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 import { heartbeats } from "@/lib/db/schema/monitors"
 import { pushToTarget, type PushDb } from "@/lib/push"
+import { allowHeartbeatPing, allowUnknownHeartbeatPing } from "@/lib/rate-limit"
 import { cronNextAfter } from "./cron"
 import { iso } from "./notify"
 
@@ -73,4 +74,24 @@ export async function pingHeartbeat(db: PushDb, id: string, now = new Date()) {
     })
     .where(eq(heartbeats.id, id))
   return true
+}
+
+export type HeartbeatPingOutcome = "ok" | "not_found" | "rate_limited"
+
+/** 公开心跳入口：先确认心跳存在再计能力额度，未知 ID 走共享有界桶 */
+export async function handleHeartbeatPing(
+  db: PushDb,
+  id: string,
+  now = new Date(),
+): Promise<HeartbeatPingOutcome> {
+  const hb = await db.query.heartbeats.findFirst({
+    where: eq(heartbeats.id, id),
+  })
+  if (!hb) {
+    if (!(await allowUnknownHeartbeatPing(db, now.getTime()))) return "rate_limited"
+    return "not_found"
+  }
+  if (!(await allowHeartbeatPing(db, id, now.getTime()))) return "rate_limited"
+  const ok = await pingHeartbeat(db, id, now)
+  return ok ? "ok" : "not_found"
 }

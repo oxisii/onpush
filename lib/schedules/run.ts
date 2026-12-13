@@ -1,4 +1,4 @@
-import { and, eq, lte, or, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { scheduledPushes } from "@/lib/db/schema/schedules"
 import { pushToTarget, type PushDb, type PushResult } from "@/lib/push"
 import { addLocalDaysUtc, getTimezone } from "@/lib/timezone"
@@ -19,34 +19,54 @@ function backoffDelayMs(attempts: number): number {
   return base + Math.floor(Math.random() * RETRY_JITTER_MS)
 }
 
-/** 单条 UPDATE ... RETURNING 原子认领：pending 到期或 sending 超过租约的任务归本轮执行 */
-export async function claimDueScheduledPushes(db: PushDb, now = new Date()) {
-  const claimed = await db
-    .update(scheduledPushes)
-    .set({
-      status: "sending",
-      attempts: sql`${scheduledPushes.attempts} + 1`,
-      updatedAt: iso(now),
-    })
-    .where(
-      and(
-        lte(scheduledPushes.fireAt, iso(now)),
-        or(
-          eq(scheduledPushes.status, "pending"),
-          and(
-            eq(scheduledPushes.status, "sending"),
-            lte(scheduledPushes.updatedAt, iso(new Date(now.getTime() - CLAIM_LEASE_MS))),
-          ),
-        ),
-      ),
+export type ScheduledJob = typeof scheduledPushes.$inferSelect
+
+/** 单条 UPDATE 原子认领：按到期时间与 id 排序、限量一批，租约以认领时的 updated_at 为令牌 */
+export async function claimDueScheduledPushes(db: PushDb, now = new Date()): Promise<ScheduledJob[]> {
+  return db.all<ScheduledJob>(sql`
+    UPDATE scheduled_pushes
+    SET status = 'sending',
+        attempts = attempts + 1,
+        updated_at = ${iso(now)}
+    WHERE id IN (
+      SELECT id FROM scheduled_pushes
+      WHERE fire_at <= ${iso(now)}
+        AND (
+          status = 'pending'
+          OR (status = 'sending' AND updated_at <= ${iso(new Date(now.getTime() - CLAIM_LEASE_MS))})
+        )
+      ORDER BY fire_at ASC, id ASC
+      LIMIT ${MAX_CLAIM_PER_RUN}
     )
-    .returning()
-  return claimed.slice(0, MAX_CLAIM_PER_RUN)
+    RETURNING
+      id,
+      user_id AS "userId",
+      target_type AS "targetType",
+      target_id AS "targetId",
+      title,
+      content,
+      fire_at AS "fireAt",
+      repeat,
+      status,
+      sent_at AS "sentAt",
+      attempts,
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
+  `)
 }
 
-async function processClaimedJob(
+/** 回写带认领令牌：租约被他人重新认领后，旧执行者的回写不再生效 */
+function ownedJob(db: PushDb, job: ScheduledJob) {
+  return and(
+    eq(scheduledPushes.id, job.id),
+    eq(scheduledPushes.status, "sending"),
+    eq(scheduledPushes.updatedAt, job.updatedAt ?? ""),
+  )
+}
+
+export async function processClaimedJob(
   db: PushDb,
-  job: typeof scheduledPushes.$inferSelect,
+  job: ScheduledJob,
   timezone: string,
   now: Date,
 ) {
@@ -54,7 +74,7 @@ async function processClaimedJob(
     await db
       .update(scheduledPushes)
       .set({ status: "failed", updatedAt: iso(now) })
-      .where(eq(scheduledPushes.id, job.id))
+      .where(ownedJob(db, job))
     return
   }
 
@@ -96,22 +116,22 @@ async function processClaimedJob(
           attempts: 0,
           updatedAt: iso(now),
         })
-        .where(eq(scheduledPushes.id, job.id))
+        .where(ownedJob(db, job))
     } else {
       await db
         .update(scheduledPushes)
         .set({ status: "sent", sentAt: iso(now), updatedAt: iso(now) })
-        .where(eq(scheduledPushes.id, job.id))
+        .where(ownedJob(db, job))
     }
     return
   }
 
   if (job.attempts >= MAX_SCHEDULE_ATTEMPTS) {
-    console.warn(`[schedules] give up after ${job.attempts} attempts for ${job.id}: ${result.message}`)
+    console.warn(`[schedules] give up after ${job.attempts} attempts for ${job.id}`)
     await db
       .update(scheduledPushes)
       .set({ status: "failed", updatedAt: iso(now) })
-      .where(eq(scheduledPushes.id, job.id))
+      .where(ownedJob(db, job))
     return
   }
 
@@ -122,23 +142,14 @@ async function processClaimedJob(
       fireAt: iso(new Date(now.getTime() + backoffDelayMs(job.attempts))),
       updatedAt: iso(now),
     })
-    .where(eq(scheduledPushes.id, job.id))
+    .where(ownedJob(db, job))
 }
 
-/** 每分钟一轮：原子认领到期任务后发送，失败按尝试上限退避，超限标失败 */
+/** 每分钟一轮：认领语句内排序限量后发送，失败按尝试上限退避，超限标失败 */
 export async function runScheduledPushes(db: PushDb, now = new Date()) {
   const timezone = await getTimezone(db)
   const claimed = await claimDueScheduledPushes(db, now)
-  const batch = claimed.slice(0, MAX_CLAIM_PER_RUN)
-  const overflow = claimed.slice(MAX_CLAIM_PER_RUN)
-  for (const job of overflow) {
-    await db
-      .update(scheduledPushes)
-      .set({ attempts: sql`max(${scheduledPushes.attempts} - 1, 0)`, updatedAt: iso(now) })
-      .where(and(eq(scheduledPushes.id, job.id), eq(scheduledPushes.status, "sending")))
-      .catch(() => undefined)
-  }
-  for (const job of batch) {
+  for (const job of claimed) {
     try {
       await processClaimedJob(db, job, timezone, now)
     } catch (error) {

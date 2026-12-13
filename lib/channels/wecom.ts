@@ -67,12 +67,12 @@ export class WecomChannel extends BaseChannel {
     const webhook = requireWebhook(options, "缺少 Webhook 地址")
     validateOutboundPlatformUrl("wecom", webhook)
 
-    console.log('sendWecomMessage message:', message)
 
-    const response = await postChannelJson(webhook, message, async (res) => {
-      const data = await res.json() as { errmsg: string }
-      return `企业微信机器人消息推送失败: ${data.errmsg}`
-    })
+    const response = await postChannelJson(
+      webhook,
+      message,
+      (_text, status) => `企业微信机器人消息推送失败: HTTP ${status}`,
+    )
 
     return response
   }
