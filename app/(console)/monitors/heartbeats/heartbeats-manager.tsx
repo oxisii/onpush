@@ -32,6 +32,7 @@ import { TablePanel } from "@/components/shell/table-panel"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { formatDate } from "@/lib/utils"
 import type { Heartbeat } from "@/lib/db/schema/monitors"
 import { EmptyPanel } from "@/components/shell/empty-screen"
@@ -121,6 +122,16 @@ export function HeartbeatsManager({
     setList((prev) => prev.filter((x) => x.id !== h.id))
   }
 
+  async function togglePause(h: Heartbeat) {
+    await fetch(`/api/monitors/heartbeats/${h.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !h.isActive }),
+    })
+    router.refresh()
+    setList(await fetch("/api/monitors/heartbeats").then((r) => r.json() as Promise<any>))
+  }
+
   return (
     <div>
       <PageToolbar
@@ -144,7 +155,14 @@ export function HeartbeatsManager({
             {list.map((h) => (
               <TableRow key={h.id}>
                 <TableCell className="font-medium text-foreground">
-                  <RowTitle name={h.name} />
+                  <RowTitle
+                    name={h.name}
+                    badge={
+                      h.isActive ? undefined : (
+                        <span className="kumo-badge kumo-badge-neutral">已暂停</span>
+                      )
+                    }
+                  />
                   <RowMeta>
                     <span className="font-mono">{h.cron}</span>
                     <span>{formatDate(h.nextDueAt)}</span>
@@ -161,6 +179,7 @@ export function HeartbeatsManager({
                 <TableCell className="text-right">
                   <RowActions
                     actions={[
+                      { label: pauseToggleLabel(!h.isActive), onSelect: () => togglePause(h) },
                       { label: "编辑", onSelect: () => openEdit(h) },
                       { label: "删除", onSelect: () => remove(h), danger: true },
                     ]}

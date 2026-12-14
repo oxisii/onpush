@@ -172,6 +172,17 @@ describe("F15 定时推送原子认领", () => {
     expect(rows[0].attempts).toBe(1)
   })
 
+  it("暂停中的任务到期也不被认领，恢复后回到 pending 才发送", async () => {
+    const { db, rows } = scheduleDb([job({ status: "paused" })])
+    await runScheduledPushes(db, T0)
+    expect(pushToTarget).not.toHaveBeenCalled()
+    expect(rows[0].status).toBe("paused")
+    rows[0].status = "pending"
+    await runScheduledPushes(db, T0)
+    expect(pushToTarget).toHaveBeenCalledTimes(1)
+    expect(rows[0].status).toBe("sent")
+  })
+
   it("推送失败返回对象时退避重试，不再标 sent", async () => {
     pushToTarget.mockImplementation(async () => ({ ok: false, status: 500, message: "下游失败" }))
     const { db, rows } = scheduleDb([job()])

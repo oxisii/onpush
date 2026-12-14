@@ -34,6 +34,7 @@ import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
 import { formatDate } from "@/lib/utils"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { useAppTimezone } from "@/components/providers/timezone-provider"
 import { formatWallInput, zonedDateTimeToUtc } from "@/lib/timezone"
 import type { ScheduledPush } from "@/lib/db/schema/schedules"
@@ -66,6 +67,7 @@ const emptyForm: FormState = {
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
   pending: { label: "待发送", cls: "kumo-badge kumo-badge-neutral" },
+  paused: { label: "已暂停", cls: "kumo-badge kumo-badge-neutral" },
   sent: { label: "已发送", cls: "kumo-badge kumo-badge-success" },
   cancelled: { label: "已取消", cls: "kumo-badge kumo-badge-neutral" },
 }
@@ -129,6 +131,16 @@ export function SchedulesManager({
     setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
   }
 
+  async function togglePause(s: ScheduledPush) {
+    await fetch(`/api/schedules/${s.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: s.status === "paused" ? "resume" : "pause" }),
+    })
+    router.refresh()
+    setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
+  }
+
   async function remove(s: ScheduledPush) {
     if (!window.confirm("确认删除这条定时推送？")) return
     await fetch(`/api/schedules/${s.id}`, { method: "DELETE" })
@@ -184,6 +196,9 @@ export function SchedulesManager({
                   <TableCell className="text-right">
                     <RowActions
                       actions={[
+                        ...(s.status === "pending" || s.status === "paused"
+                          ? [{ label: pauseToggleLabel(s.status === "paused"), onSelect: () => togglePause(s) }]
+                          : []),
                         ...(s.status === "pending"
                           ? [{ label: "取消", onSelect: () => cancel(s) }]
                           : []),

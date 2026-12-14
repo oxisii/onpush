@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { text, integer, index, sqliteTable } from "drizzle-orm/sqlite-core"
 
 export const SCHEDULE_REPEATS = ["none", "daily"] as const
-const SCHEDULE_STATUSES = ["pending", "sending", "sent", "cancelled", "failed"] as const
+const SCHEDULE_STATUSES = ["pending", "sending", "sent", "cancelled", "failed", "paused"] as const
 
 export const scheduledPushes = sqliteTable("scheduled_pushes", {
   id: text("id").primaryKey(),

@@ -33,6 +33,7 @@ import { TablePanel } from "@/components/shell/table-panel"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import type { Integration } from "@/lib/db/schema/integrations"
 import { EmptyPanel } from "@/components/shell/empty-screen"
 
@@ -151,6 +152,16 @@ export function IntegrationsManager({
     setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
   }
 
+  async function togglePause(i: Integration) {
+    await fetch(`/api/integrations/${i.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !i.isActive }),
+    })
+    router.refresh()
+    setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
+  }
+
   async function remove(i: Integration) {
     if (!window.confirm(`确认删除集成「${i.name}」？`)) return
     await fetch(`/api/integrations/${i.id}`, { method: "DELETE" })
@@ -213,6 +224,7 @@ export function IntegrationsManager({
                 <TableCell className="text-right">
                   <RowActions
                     actions={[
+                      { label: pauseToggleLabel(!i.isActive), onSelect: () => togglePause(i) },
                       { label: "复制地址", onSelect: () => navigator.clipboard.writeText(webhookUrl(i)) },
                       { label: "轮换密钥", onSelect: () => rotate(i) },
                       { label: "编辑", onSelect: () => openEdit(i) },

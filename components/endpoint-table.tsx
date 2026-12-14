@@ -19,10 +19,11 @@ import {
   DropdownMenuItem, 
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu"
-import { MoreHorizontal, Loader2, Trash, Pencil, Zap, KeyRound, Link2 } from "lucide-react"
+import { MoreHorizontal, Loader2, Trash, Pencil, Zap, KeyRound, Link2, Pause, Play } from "lucide-react"
 import { useState } from "react"
 import { EndpointDialog } from "@/components/endpoint-dialog"
 import { EndpointWithChannels } from "@/lib/db/schema/endpoints"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { useToast } from "@/components/ui/use-toast"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { matchesKeywords } from "@/lib/utils"
@@ -86,6 +87,22 @@ export function EndpointTable({
       })
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  async function handleToggle(endpoint: EndpointWithChannels) {
+    try {
+      await fetch(`/api/endpoints/${endpoint.id}/toggle`, { method: "POST" })
+      await loadEndpoints()
+      toast({
+        description: endpoint.status === "active" ? "已暂停，接口不再接收推送" : "已恢复",
+      })
+    } catch (error) {
+      console.error('Toggle endpoint error:', error)
+      toast({
+        variant: "destructive",
+        description: "操作失败，请重试",
+      })
     }
   }
 
@@ -199,6 +216,14 @@ export function EndpointTable({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleToggle(endpoint)}>
+                          {endpoint.status === "active" ? (
+                            <Pause className="h-4 w-4 mr-2" />
+                          ) : (
+                            <Play className="h-4 w-4 mr-2" />
+                          )}
+                          {pauseToggleLabel(endpoint.status !== "active")}
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleCopyLink(endpoint)}>
                           <Link2 className="h-4 w-4 mr-2" />
                           复制链接

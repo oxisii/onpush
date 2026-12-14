@@ -61,6 +61,7 @@ const followingPatchSchema = z.object({
     .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
     .optional(),
   resume: z.boolean().optional(),
+  pause: z.boolean().optional(),
   type: z.enum(FOLLOWING_TYPES).optional(),
   source: z.string().optional(),
   rsshubTarget: z.enum(RSSHUB_TARGETS).optional(),
@@ -199,7 +200,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
     "update_following",
     {
       description:
-        "更新关注（name / channelIds / notify / includePrerelease / resume / 源字段可选；改源时先拉取新源成功才重置已见记录并恢复追踪，源没变不碰已见记录）",
+        "更新关注（name / channelIds / notify / includePrerelease / resume / pause / 源字段可选；改源时先拉取新源成功才重置已见记录并恢复追踪，源没变不碰已见记录）",
       inputSchema: {
         id: z.string().describe("关注 id"),
         name: z.string().min(1, "名称不能为空").max(100).optional(),
@@ -218,6 +219,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           .optional()
           .describe(`刷新频率（分钟），范围 ${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`),
         resume: z.boolean().optional().describe("恢复已暂停/失效的关注"),
+        pause: z.boolean().optional().describe("暂停追踪（保留已见记录，停止检查与推送）"),
         type: z.enum(FOLLOWING_TYPES).optional().describe("改源时的来源类型"),
         source: z.string().optional().describe("改源时的来源输入"),
         rsshubTarget: z.enum(RSSHUB_TARGETS).optional().describe("改源时的 RSSHub 目标平台"),
@@ -297,6 +299,9 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           }
         }
 
+        if (parsed.pause) {
+          updates.status = "paused"
+        }
         if (parsed.resume) {
           updates.status = "active"
           updates.consecutiveFailures = 0
