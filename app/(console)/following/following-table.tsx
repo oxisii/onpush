@@ -10,6 +10,7 @@ import { TablePanel } from "@/components/shell/table-panel"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { RowStatusDot, type RowStatusTone } from "@/components/shell/row-status-dot"
 import { formatDate } from "@/lib/utils"
 import { CHANNEL_LABELS } from "@/lib/channels"
 import { stripPlatformSuffix } from "@/lib/following/name"
@@ -22,10 +23,10 @@ import { isRetiredRsshubTarget } from "@/lib/following/retired-sources"
 import { formatCheckInterval } from "@/lib/following/interval"
 import type { FollowingWithChannels } from "@/lib/db/schema/followings"
 
-const STATUS_META: Record<string, { label: string; cls: string }> = {
-  active: { label: "追踪中", cls: "kumo-badge kumo-badge-success" },
-  paused: { label: "已暂停", cls: "kumo-badge kumo-badge-neutral" },
-  invalid: { label: "源失效", cls: "kumo-badge" },
+const STATUS_META: Record<FollowingWithChannels["status"], { label: string; tone: RowStatusTone }> = {
+  active: { label: "追踪中", tone: "success" },
+  paused: { label: "已暂停", tone: "neutral" },
+  invalid: { label: "源失效", tone: "danger" },
 }
 
 export function channelTypeLabel(type: string): string {
@@ -48,7 +49,7 @@ export function FollowingTable({
   onTogglePause: (f: FollowingWithChannels) => void
 }) {
   return (
-    <TablePanel minWidthClass="lg:min-w-[936px]" tableClassName="table-fixed">
+    <TablePanel minWidthClass="lg:min-w-[848px]" tableClassName="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
@@ -56,7 +57,6 @@ export function FollowingTable({
           <TableHead className="hidden lg:table-cell lg:w-[200px]">通道</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[88px]">频率</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
-          <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[64px]">推送</TableHead>
           <TableHead className="w-[64px] text-right">操作</TableHead>
         </TableRow>
@@ -64,7 +64,7 @@ export function FollowingTable({
       <TableBody>
         {list.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+            <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
               未找到匹配的追踪
             </TableCell>
           </TableRow>
@@ -77,7 +77,13 @@ export function FollowingTable({
               <TableCell className="font-medium text-foreground">
                 <RowTitle
                   name={stripPlatformSuffix(f.name)}
-                  badge={<span className={`${meta.cls} lg:hidden`}>{meta.label}</span>}
+                  leading={
+                    <RowStatusDot
+                      {...meta}
+                      detail={f.lastCheckedAt ? `上次检查：${formatDate(f.lastCheckedAt)}` : undefined}
+                      error={f.lastError}
+                    />
+                  }
                 />
                 <RowMeta>
                   <span>{followingTypeLabel(f)}</span>
@@ -101,11 +107,6 @@ export function FollowingTable({
               </TableCell>
               <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                 {f.lastCheckedAt ? formatDate(f.lastCheckedAt) : "—"}
-              </TableCell>
-              <TableCell className="hidden lg:table-cell">
-                <span className={meta.cls} title={f.lastError ?? undefined}>
-                  {meta.label}
-                </span>
               </TableCell>
               <TableCell className="hidden lg:table-cell">
                 <Switch checked={f.notify} onCheckedChange={() => onToggleNotify(f)} />

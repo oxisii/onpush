@@ -33,6 +33,7 @@ import { TablePanel } from "@/components/shell/table-panel"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { RowStatusDot, type RowStatusTone } from "@/components/shell/row-status-dot"
 import { formatDate } from "@/lib/utils"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { useAppTimezone } from "@/components/providers/timezone-provider"
@@ -65,11 +66,11 @@ const emptyForm: FormState = {
   repeat: "none",
 }
 
-const STATUS_META: Record<string, { label: string; cls: string }> = {
-  pending: { label: "待发送", cls: "kumo-badge kumo-badge-neutral" },
-  paused: { label: "已暂停", cls: "kumo-badge kumo-badge-neutral" },
-  sent: { label: "已发送", cls: "kumo-badge kumo-badge-success" },
-  cancelled: { label: "已取消", cls: "kumo-badge kumo-badge-neutral" },
+const STATUS_META: Record<string, { label: string; tone: RowStatusTone }> = {
+  pending: { label: "待发送", tone: "neutral" },
+  paused: { label: "已暂停", tone: "neutral" },
+  sent: { label: "已发送", tone: "success" },
+  cancelled: { label: "已取消", tone: "neutral" },
 }
 
 export function SchedulesManager({
@@ -162,14 +163,13 @@ export function SchedulesManager({
       {list.length === 0 ? (
         <EmptyPanel text="还没有定时推送" />
       ) : (
-        <TablePanel minWidthClass="lg:min-w-[800px]" tableClassName="table-fixed">
+        <TablePanel minWidthClass="lg:min-w-[712px]" tableClassName="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>标题</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[240px]">内容</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[128px]">触发时间</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[64px]">重复</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
               <TableHead className="w-[64px] text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -181,7 +181,7 @@ export function SchedulesManager({
                   <TableCell className="font-medium text-foreground">
                     <RowTitle
                       name={s.title || "（无标题）"}
-                      badge={<span className={`${meta.cls} lg:hidden`}>{meta.label}</span>}
+                      leading={<RowStatusDot {...meta} detail={`触发时间：${formatDate(s.fireAt)}`} />}
                     />
                     <RowMeta>
                       <span>{formatDate(s.fireAt)}</span>
@@ -192,7 +192,6 @@ export function SchedulesManager({
                   <TableCell className="hidden max-w-[280px] truncate text-muted-foreground lg:table-cell">{s.content}</TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{formatDate(s.fireAt)}</TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{s.repeat === "daily" ? "每天" : "一次"}</TableCell>
-                  <TableCell className="hidden lg:table-cell"><span className={meta.cls}>{meta.label}</span></TableCell>
                   <TableCell className="text-right">
                     <RowActions
                       actions={[
