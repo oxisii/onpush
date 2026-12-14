@@ -84,11 +84,11 @@ export function FollowingManager({
     await refresh()
   }
 
-  async function resume(f: FollowingWithChannels) {
+  async function togglePause(f: FollowingWithChannels) {
     await fetch(`/api/followings/${f.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resume: true }),
+      body: JSON.stringify(f.status === "active" ? { pause: true } : { resume: true }),
     })
     await refresh()
   }
@@ -142,7 +142,7 @@ export function FollowingManager({
           onRunNow={runNow}
           onOpenSettings={(f) => setDialog({ kind: "edit", following: f })}
           onRemove={remove}
-          onResume={resume}
+          onTogglePause={togglePause}
         />
       )}
 

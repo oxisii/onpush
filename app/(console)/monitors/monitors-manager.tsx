@@ -39,6 +39,7 @@ import { Switch } from "@/components/ui/switch"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { formatDate } from "@/lib/utils"
 import type { Monitor } from "@/lib/db/schema/monitors"
 import { EmptyPanel } from "@/components/shell/empty-screen"
@@ -56,6 +57,8 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
   pending: { label: "复查中", cls: "kumo-badge kumo-badge-neutral" },
   unknown: { label: "未知", cls: "kumo-badge kumo-badge-neutral" },
 }
+
+const PAUSED_META = { label: "已暂停", cls: "kumo-badge kumo-badge-neutral" }
 
 const CONFIG_PLACEHOLDER: Record<string, string> = {
   http: '{"url":"https://example.com","method":"GET","expectedStatus":"200-299","keywords":["OK"],"timeoutMs":10000}',
@@ -187,6 +190,17 @@ export function MonitorsManager({
     setList(fresh)
   }
 
+  async function togglePause(m: Monitor) {
+    await fetch(`/api/monitors/${m.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !m.isActive }),
+    })
+    router.refresh()
+    const fresh = await fetch("/api/monitors").then((r) => r.json() as Promise<any>)
+    setList(fresh)
+  }
+
   return (
     <div>
       <PageToolbar
@@ -228,12 +242,13 @@ export function MonitorsManager({
           <TableBody>
             {list.map((m) => {
               const meta = STATUS_META[m.status] ?? STATUS_META.unknown
+              const rowMeta = m.isActive ? meta : PAUSED_META
               return (
                 <TableRow key={m.id}>
                   <TableCell className="font-medium text-foreground">
                     <RowTitle
                       name={m.name}
-                      badge={<span className={`${meta.cls} lg:hidden`}>{meta.label}</span>}
+                      badge={<span className={`${rowMeta.cls} lg:hidden`}>{rowMeta.label}</span>}
                     />
                     <RowMeta>
                       <span>{TYPE_LABELS[m.type] ?? m.type}</span>
@@ -248,7 +263,7 @@ export function MonitorsManager({
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{TYPE_LABELS[m.type] ?? m.type}</TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{m.intervalMinutes} 分钟</TableCell>
-                  <TableCell className="hidden lg:table-cell"><span className={meta.cls}>{meta.label}</span></TableCell>
+                  <TableCell className="hidden lg:table-cell"><span className={rowMeta.cls}>{rowMeta.label}</span></TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                     {m.lastCheckAt ? formatDate(m.lastCheckAt) : "—"}
                   </TableCell>
@@ -259,6 +274,7 @@ export function MonitorsManager({
                   <TableCell className="text-right">
                     <RowActions
                       actions={[
+                        { label: pauseToggleLabel(!m.isActive), onSelect: () => togglePause(m) },
                         { label: "检查", onSelect: () => runNow(m) },
                         { label: "编辑", onSelect: () => openEdit(m) },
                         { label: "删除", onSelect: () => remove(m), danger: true },

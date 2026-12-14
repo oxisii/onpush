@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { scheduledPushes, SCHEDULE_REPEATS } from "@/lib/db/schema/schedules"
 import { pushToTarget } from "@/lib/push"
 import { generateId } from "@/lib/utils"
+import { scheduleToggleStatus } from "@/lib/schedules/pause"
 import type { McpContext } from "../context"
 import { targetOwnedByUser } from "@/lib/target-ownership"
 import { ok, fail, zodFail } from "../tool-result"
@@ -78,10 +79,10 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
   server.registerTool(
     "update_schedule",
     {
-      description: "更新定时推送（目前支持 action=cancel 取消待执行的定时推送）",
+      description: "更新定时推送（action=cancel 取消待执行的定时推送，action=pause/resume 暂停与恢复）",
       inputSchema: {
         id: z.string().describe("定时推送 id"),
-        action: z.enum(["cancel"]).optional(),
+        action: z.enum(["cancel", "pause", "resume"]).optional(),
       },
     },
     async ({ id, action }) => {
@@ -91,6 +92,11 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
       if (!row) return fail("定时推送不存在")
       if (action === "cancel" && row.status === "pending") {
         await db.update(scheduledPushes).set({ status: "cancelled" }).where(eq(scheduledPushes.id, id))
+      } else if (action === "pause" || action === "resume") {
+        const next = scheduleToggleStatus(row.status, action)
+        if (next) {
+          await db.update(scheduledPushes).set({ status: next }).where(eq(scheduledPushes.id, id))
+        }
       }
       return ok(await db.query.scheduledPushes.findFirst({ where: eq(scheduledPushes.id, id) }))
     },

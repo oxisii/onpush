@@ -16,6 +16,8 @@ import { stripPlatformSuffix } from "@/lib/following/name"
 import { channelNamesPreview } from "@/lib/following/channel-preview"
 import { ChannelBadges } from "@/components/channel-badges"
 import { followingTypeLabel } from "@/lib/following/type-label"
+import { followingPaused } from "@/lib/following/status-toggle"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { isRetiredRsshubTarget } from "@/lib/following/retired-sources"
 import { formatCheckInterval } from "@/lib/following/interval"
 import type { FollowingWithChannels } from "@/lib/db/schema/followings"
@@ -36,14 +38,14 @@ export function FollowingTable({
   onRunNow,
   onOpenSettings,
   onRemove,
-  onResume,
+  onTogglePause,
 }: {
   list: FollowingWithChannels[]
   onToggleNotify: (f: FollowingWithChannels) => void
   onRunNow: (f: FollowingWithChannels) => void
   onOpenSettings: (f: FollowingWithChannels) => void
   onRemove: (f: FollowingWithChannels) => void
-  onResume: (f: FollowingWithChannels) => void
+  onTogglePause: (f: FollowingWithChannels) => void
 }) {
   return (
     <TablePanel minWidthClass="lg:min-w-[936px]" tableClassName="table-fixed">
@@ -114,9 +116,10 @@ export function FollowingTable({
                     retired
                       ? [{ label: "删除", onSelect: () => onRemove(f), danger: true }]
                       : [
-                          ...(f.status !== "active"
-                            ? [{ label: "恢复", onSelect: () => onResume(f) }]
-                            : []),
+                          {
+                            label: pauseToggleLabel(followingPaused(f.status)),
+                            onSelect: () => onTogglePause(f),
+                          },
                           { label: "检查", onSelect: () => onRunNow(f) },
                           { label: "设置", onSelect: () => onOpenSettings(f) },
                           { label: "删除", onSelect: () => onRemove(f), danger: true },

@@ -36,6 +36,7 @@ const patchSchema = z.object({
     .optional(),
   /** 恢复已暂停/失效的关注 */
   resume: z.boolean().optional(),
+  pause: z.boolean().optional(),
   /** 源字段：改源时按创建逻辑校验并重置已见记录（只记不推） */
   type: z.enum(FOLLOWING_TYPES).optional(),
   source: z.string().optional(),
@@ -162,6 +163,9 @@ export async function PATCH(
       // 源没变（改了写法但指向同一源）：不碰已见记录
     }
 
+    if (parsed.pause) {
+      updates.status = "paused"
+    }
     if (parsed.resume) {
       updates.status = "active"
       updates.consecutiveFailures = 0

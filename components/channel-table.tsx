@@ -23,10 +23,11 @@ import { MoreHorizontal, Loader2, LayoutGrid } from "lucide-react"
 import { useState, useEffect } from "react"
 import { ChannelDialog } from "@/components/channel-dialog"
 import { Channel, CHANNEL_LABELS } from "@/lib/channels"
+import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { useToast } from "@/components/ui/use-toast"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { useRouter } from "next/navigation"
-import { deleteChannel, testChannel } from "@/lib/services/channels"
+import { deleteChannel, testChannel, updateChannel } from "@/lib/services/channels"
 import { EmptyScreen } from "@/components/shell/empty-screen"
 import { matchesKeywords } from "@/lib/utils"
 import { relativeTimeText } from "@/lib/relative-time"
@@ -90,6 +91,25 @@ export function ChannelTable({ channels, statuses, lastPushAt, timezone }: Chann
 
   const pushText = (channelId: string) =>
     relativeTimeText(lastPushAt[channelId] ?? null, timezone) ?? "从未推送"
+
+  const handleToggleStatus = async (channel: Channel) => {
+    const nextStatus = channel.status === "active" ? "inactive" : "active"
+    try {
+      const values = Object.fromEntries(
+        Object.entries({ ...channel, status: nextStatus }).map(([key, value]) => [
+          key,
+          value ?? undefined,
+        ]),
+      ) as Parameters<typeof updateChannel>[1]
+      await updateChannel(channel.id, values)
+      toast({ description: channel.status === "active" ? "已停用，本通道不再推送" : "已启用" })
+      setChannels(channelsState.map((c) => (c.id === channel.id ? { ...c, status: nextStatus } : c)))
+      router.refresh()
+    } catch (error) {
+      console.error('Channel status error:', error)
+      toast({ description: "操作失败，请重试", variant: "destructive" })
+    }
+  }
 
   const handleTest = async (channel: Channel) => {
     if (channel.status !== "active") {
@@ -199,6 +219,9 @@ export function ChannelTable({ channels, statuses, lastPushAt, timezone }: Chann
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                          <DropdownMenuItem onClick={() => handleToggleStatus(channel)}>
+                            {pauseToggleLabel(channel.status !== "active")}
+                          </DropdownMenuItem>
                           <DropdownMenuItem
                             disabled={testingId === channel.id}
                             onClick={() => handleTest(channel)}
