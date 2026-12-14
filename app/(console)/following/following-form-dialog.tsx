@@ -29,7 +29,18 @@ import {
   rsshubSourcesOfCategory,
   type RsshubSourceCategory,
 } from "@/lib/following/rsshub-sources"
-import type { RssHubTarget, FollowingWithChannels } from "@/lib/db/schema/followings"
+import {
+  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MIN_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MAX_CHECK_INTERVAL_MINUTES,
+  type RssHubTarget,
+  type FollowingWithChannels,
+} from "@/lib/db/schema/followings"
+import {
+  FOLLOWING_INTERVAL_PRESET_MINUTES,
+  checkIntervalError,
+  formatCheckInterval,
+} from "@/lib/following/interval"
 import { channelTypeLabel } from "./following-table"
 import {
   CATEGORY_FORM_PREFIX,
@@ -51,6 +62,8 @@ export type FollowingDialogState =
   | { kind: "closed" }
   | { kind: "create" }
   | { kind: "edit"; following: FollowingWithChannels }
+
+const CUSTOM_INTERVAL_VALUE = "custom"
 
 const SOURCE_PLACEHOLDER: Record<string, string> = {
   github: "vercel/next.js 或 https://github.com/vercel/next.js",
@@ -106,6 +119,9 @@ export function FollowingFormDialog({
   const nameSeed = seed.nameSeed
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [intervalCustom, setIntervalCustom] = useState(
+    !(FOLLOWING_INTERVAL_PRESET_MINUTES as readonly number[]).includes(seed.form.checkIntervalMinutes),
+  )
 
   function toggleChannel(id: string, checked: boolean) {
     setForm((prev) => ({
@@ -124,7 +140,26 @@ export function FollowingFormDialog({
       channelIds: form.channelIds,
       notify: form.notify,
       includePrerelease: form.type === "github" ? form.includePrerelease : false,
+      checkIntervalMinutes: form.checkIntervalMinutes,
     }
+  }
+
+  function selectInterval(value: string) {
+    if (value === CUSTOM_INTERVAL_VALUE) {
+      setIntervalCustom(true)
+      return
+    }
+    setIntervalCustom(false)
+    setForm({ ...form, checkIntervalMinutes: Number(value) })
+  }
+
+  function setCustomInterval(raw: string) {
+    const parsed = Number(raw)
+    setIntervalCustom(true)
+    setForm({
+      ...form,
+      checkIntervalMinutes: Number.isFinite(parsed) ? Math.trunc(parsed) : 0,
+    })
   }
 
   function selectFormType(value: string) {
@@ -151,6 +186,11 @@ export function FollowingFormDialog({
   }
 
   async function submit() {
+    const intervalError = checkIntervalError(form.checkIntervalMinutes)
+    if (intervalError) {
+      setError(`刷新频率无效：${intervalError}`)
+      return
+    }
     setBusy(true)
     setError("")
     try {
@@ -194,7 +234,8 @@ export function FollowingFormDialog({
   const sourceFilled = activeSourceDef
     ? activeSourceDef.fields.every((f, i) => !f.required || (fieldValues[i] ?? "").trim() !== "")
     : !!form.source
-  const canSubmit = !busy && form.channelIds.length > 0 && sourceFilled
+  const canSubmit =
+    !busy && form.channelIds.length > 0 && sourceFilled && checkIntervalError(form.checkIntervalMinutes) === null
 
   return (
     <Dialog open={state.kind !== "closed"} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -336,6 +377,40 @@ export function FollowingFormDialog({
                 <Label htmlFor="following-prerelease">含预发布</Label>
               </div>
             ) : null}
+          </div>
+          <div className="grid gap-1.5">
+            <Label>刷新频率</Label>
+            <div className="flex items-center gap-2">
+              <Select
+                value={intervalCustom ? CUSTOM_INTERVAL_VALUE : String(form.checkIntervalMinutes)}
+                onValueChange={selectInterval}
+              >
+                <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {FOLLOWING_INTERVAL_PRESET_MINUTES.map((m) => (
+                    <SelectItem key={m} value={String(m)}>
+                      {formatCheckInterval(m)}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={CUSTOM_INTERVAL_VALUE}>自定义</SelectItem>
+                </SelectContent>
+              </Select>
+              {intervalCustom ? (
+                <Input
+                  type="number"
+                  min={FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}
+                  max={FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}
+                  value={form.checkIntervalMinutes || ""}
+                  onChange={(e) => setCustomInterval(e.target.value)}
+                  placeholder={`${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`}
+                  className="w-[140px]"
+                />
+              ) : null}
+              <span className="text-xs text-muted-foreground">分钟</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              每条追踪独立计时，{FOLLOWING_MIN_CHECK_INTERVAL_MINUTES} 分钟到 7 天之间
+            </p>
           </div>
           {editing ? (
             <div className="grid gap-1.5 rounded-md border border-kumo-hairline px-3 py-2">

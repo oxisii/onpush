@@ -54,6 +54,7 @@ function following(overrides: Record<string, any> = {}): Following {
     targetId: "",
     notify: true,
     includePrerelease: false,
+    checkIntervalMinutes: 15,
     status: "active",
     consecutiveFailures: 0,
     lastError: null,

@@ -29,8 +29,9 @@ export type FollowingStatus = (typeof FOLLOWING_STATUSES)[number]
 
 /** 连续失败 5 次自动暂停 */
 export const FOLLOWING_MAX_CONSECUTIVE_FAILURES = 5
-/** 每个关注最多每 30 分钟检查一次 */
-export const FOLLOWING_CHECK_INTERVAL_MS = 30 * 60_000
+export const FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES = 15
+export const FOLLOWING_MIN_CHECK_INTERVAL_MINUTES = 5
+export const FOLLOWING_MAX_CHECK_INTERVAL_MINUTES = 7 * 24 * 60
 
 export const followings = sqliteTable("followings", {
   id: text("id").primaryKey(),
@@ -53,6 +54,7 @@ export const followings = sqliteTable("followings", {
   // 是否含预发布（仅 GitHub）
   includePrerelease: integer("include_prerelease", { mode: "boolean" }).notNull().default(false),
   status: text("status", { enum: FOLLOWING_STATUSES }).notNull().default("active"),
+  checkIntervalMinutes: integer("check_interval_minutes").notNull().default(FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES),
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
   lastError: text("last_error"),
   lastCheckedAt: text("last_checked_at"),
