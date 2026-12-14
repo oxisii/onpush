@@ -56,6 +56,7 @@ export function sanitizeFollowingRow(f: Following) {
     rsshubIdentifier: f.rsshubIdentifier,
     notify: f.notify,
     includePrerelease: f.includePrerelease,
+    checkIntervalMinutes: f.checkIntervalMinutes,
     status: f.status,
     consecutiveFailures: f.consecutiveFailures,
     lastError: f.lastError,

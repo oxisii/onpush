@@ -3,10 +3,10 @@ import {
   followings,
   followingItems,
   FOLLOWING_MAX_CONSECUTIVE_FAILURES,
-  FOLLOWING_CHECK_INTERVAL_MS,
   type Following,
   type FollowingStatus,
 } from "@/lib/db/schema/followings"
+import { isFollowingDue } from "./interval"
 import { sendToChannels, type PushDb } from "@/lib/push"
 import { resolveFollowingChannels } from "@/lib/db/queries"
 import { generateId } from "@/lib/utils"
@@ -294,7 +294,7 @@ export async function checkFollowing(
   }
 }
 
-/** 每 5 分钟一轮：检查到期的关注（每个关注最多每 30 分钟一次，按 lastCheckedAt 错峰） */
+/** 全局任务只作巡检节拍：按每条追踪自己的刷新频率判断到期，未到期跳过 */
 export async function runFollowingSweep(
   db: PushDb,
   now: Date = new Date(),
@@ -306,10 +306,7 @@ export async function runFollowingSweep(
   const results: Array<{ followingId: string; result: CheckResult }> = []
   for (const following of active) {
     if (isRetiredRsshubTarget(following.rsshubTarget)) continue
-    const due =
-      !following.lastCheckedAt ||
-      now.getTime() - new Date(following.lastCheckedAt).getTime() >= FOLLOWING_CHECK_INTERVAL_MS
-    if (!due) continue
+    if (!isFollowingDue(following, now)) continue
     try {
       const result = await checkFollowing(db, following, now, rsshub)
       results.push({ followingId: following.id, result })

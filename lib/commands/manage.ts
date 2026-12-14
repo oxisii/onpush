@@ -1,7 +1,13 @@
 import { and, desc, eq } from "drizzle-orm"
 import { channels, type Channel } from "@/lib/db/schema/channels"
 import { endpoints } from "@/lib/db/schema/endpoints"
-import { followingChannels, followings, FOLLOWING_TYPES } from "@/lib/db/schema/followings"
+import {
+  followingChannels,
+  followings,
+  FOLLOWING_TYPES,
+  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+} from "@/lib/db/schema/followings"
+import { checkIntervalError, formatCheckInterval } from "@/lib/following/interval"
 import { heartbeats, monitors, MONITOR_TYPES } from "@/lib/db/schema/monitors"
 import { scheduledPushes, SCHEDULE_REPEATS } from "@/lib/db/schema/schedules"
 import { CHANNEL_LABELS, sendChannelMessage, type ChannelType } from "@/lib/channels"
@@ -392,6 +398,9 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
     const reason = error instanceof FeedError ? error.message : error instanceof Error ? error.message : "拉取失败"
     return { text: `拉取不到该来源，未创建：${reason}`, flushStash: false }
   }
+  const intervalMinutes = numParam(command.params, "intervalMinutes") ?? FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES
+  const intervalError = checkIntervalError(intervalMinutes)
+  if (intervalError) return { text: `刷新频率无效：${intervalError}`, flushStash: false }
   const now = new Date().toISOString()
   const row = {
     id: generateId(),
@@ -405,6 +414,7 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
     targetId: "",
     notify: boolParam(command.params, "notify") ?? true,
     includePrerelease: boolParam(command.params, "includePrerelease") ?? false,
+    checkIntervalMinutes: intervalMinutes,
     status: "active" as const,
     createdAt: now,
     updatedAt: now,
@@ -414,7 +424,10 @@ async function execFollowingCreate(db: PushDb, command: ParsedCommand, ctx: Mana
     channelRows.map((channel) => ({ followingId: row.id, channelId: channel.id })),
   )
   await recordInitialItems(db, row.id, initial.items, new Date())
-  return { text: `已新建追踪「${row.name}」，推送到 ${channelRows.map((c) => `「${c.name}」`).join("、")}`, flushStash: false }
+  return {
+    text: `已新建追踪「${row.name}」，每 ${formatCheckInterval(intervalMinutes)} 检查一次，推送到 ${channelRows.map((c) => `「${c.name}」`).join("、")}`,
+    flushStash: false,
+  }
 }
 
 async function execFollowingUpdate(db: PushDb, command: ParsedCommand, ctx: ManageContext): Promise<ManageResult> {
@@ -425,15 +438,21 @@ async function execFollowingUpdate(db: PushDb, command: ParsedCommand, ctx: Mana
   const name = strParam(command.params, "name")
   const notify = boolParam(command.params, "notify")
   const resume = boolParam(command.params, "resume")
+  const intervalMinutes = numParam(command.params, "intervalMinutes")
   if (name) updates.name = name
   if (notify !== undefined) updates.notify = notify
+  if (intervalMinutes !== undefined) {
+    const intervalError = checkIntervalError(intervalMinutes)
+    if (intervalError) return { text: `刷新频率无效：${intervalError}`, flushStash: false }
+    updates.checkIntervalMinutes = intervalMinutes
+  }
   if (resume === true) {
     updates.status = "active"
     updates.consecutiveFailures = 0
     updates.lastError = null
   }
   if (Object.keys(updates).length === 1) {
-    return { text: "没有要修改的内容，可改名称、推送开关 notify、恢复 resume", flushStash: false }
+    return { text: "没有要修改的内容，可改名称、推送开关 notify、刷新频率 intervalMinutes、恢复 resume", flushStash: false }
   }
   await db.update(followings).set(updates).where(eq(followings.id, resolution.row.id))
   return { text: `已更新追踪「${resolution.row.name}」`, flushStash: false }

@@ -8,6 +8,9 @@ import {
   followingItems,
   FOLLOWING_TYPES,
   RSSHUB_TARGETS,
+  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MIN_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MAX_CHECK_INTERVAL_MINUTES,
   type Following,
   type FollowingType,
   type RssHubTarget,
@@ -38,6 +41,12 @@ const followingCreateSchema = z.object({
   channelIds: z.array(z.string().min(1)).min(1, "至少选择一个推送通道"),
   notify: z.boolean().optional(),
   includePrerelease: z.boolean().optional(),
+  checkIntervalMinutes: z
+    .number()
+    .int()
+    .min(FOLLOWING_MIN_CHECK_INTERVAL_MINUTES)
+    .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
+    .optional(),
 })
 
 const followingPatchSchema = z.object({
@@ -45,6 +54,12 @@ const followingPatchSchema = z.object({
   channelIds: z.array(z.string().min(1)).min(1, "至少选择一个推送通道").optional(),
   notify: z.boolean().optional(),
   includePrerelease: z.boolean().optional(),
+  checkIntervalMinutes: z
+    .number()
+    .int()
+    .min(FOLLOWING_MIN_CHECK_INTERVAL_MINUTES)
+    .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
+    .optional(),
   resume: z.boolean().optional(),
   type: z.enum(FOLLOWING_TYPES).optional(),
   source: z.string().optional(),
@@ -70,6 +85,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           sourceLabel: sanitizeFollowingSourceUrl(f.sourceLabel),
           status: f.status,
           notify: f.notify,
+          checkIntervalMinutes: f.checkIntervalMinutes,
           lastCheckedAt: f.lastCheckedAt,
           channels: f.channels,
         })),
@@ -108,6 +124,13 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
         channelIds: z.array(z.string().min(1)).min(1, "至少选择一个推送通道").describe("推送通道 id，多选"),
         notify: z.boolean().optional().describe("推送开关，默认开"),
         includePrerelease: z.boolean().optional().describe("是否含预发布（仅 GitHub）"),
+        checkIntervalMinutes: z
+          .number()
+          .int()
+          .min(FOLLOWING_MIN_CHECK_INTERVAL_MINUTES)
+          .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
+          .optional()
+          .describe(`刷新频率（分钟），默认 ${FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES}，范围 ${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`),
       },
     },
     async (args) => {
@@ -147,6 +170,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           targetId: "",
           notify: parsed.notify ?? true,
           includePrerelease: parsed.includePrerelease ?? false,
+          checkIntervalMinutes: parsed.checkIntervalMinutes ?? FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
           status: "active" as const,
           createdAt: now,
           updatedAt: now,
@@ -186,6 +210,13 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           .describe("整体替换所挂通道"),
         notify: z.boolean().optional().describe("推送开关"),
         includePrerelease: z.boolean().optional().describe("是否含预发布（仅 GitHub）"),
+        checkIntervalMinutes: z
+          .number()
+          .int()
+          .min(FOLLOWING_MIN_CHECK_INTERVAL_MINUTES)
+          .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
+          .optional()
+          .describe(`刷新频率（分钟），范围 ${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`),
         resume: z.boolean().optional().describe("恢复已暂停/失效的关注"),
         type: z.enum(FOLLOWING_TYPES).optional().describe("改源时的来源类型"),
         source: z.string().optional().describe("改源时的来源输入"),
@@ -215,6 +246,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
         }
         if (parsed.notify !== undefined) updates.notify = parsed.notify
         if (parsed.includePrerelease !== undefined) updates.includePrerelease = parsed.includePrerelease
+        if (parsed.checkIntervalMinutes !== undefined) updates.checkIntervalMinutes = parsed.checkIntervalMinutes
 
         const sourceTouched =
           parsed.type !== undefined || parsed.source !== undefined || parsed.rsshubTarget !== undefined
@@ -321,7 +353,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
   server.registerTool(
     "run_following",
     {
-      description: "手动执行一次关注检查（忽略 30 分钟节流，成功后自动从暂停/失效恢复）",
+      description: "手动执行一次关注检查（忽略刷新频率节流，成功后自动从暂停/失效恢复）",
       inputSchema: { id: z.string().describe("关注 id") },
     },
     async ({ id }) => {

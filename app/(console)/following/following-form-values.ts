@@ -1,4 +1,9 @@
-import { RSSHUB_TARGETS, type RssHubTarget, type FollowingWithChannels } from "@/lib/db/schema/followings"
+import {
+  RSSHUB_TARGETS,
+  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+  type RssHubTarget,
+  type FollowingWithChannels,
+} from "@/lib/db/schema/followings"
 import { stripPlatformSuffix } from "@/lib/following/name"
 import {
   rsshubCategoryOf,
@@ -18,6 +23,7 @@ export interface FollowingFormState {
   channelIds: string[]
   notify: boolean
   includePrerelease: boolean
+  checkIntervalMinutes: number
 }
 
 export function isRsshubFormType(type: string): boolean {
@@ -35,7 +41,15 @@ export function defaultFieldValues(target: RssHubTarget): string[] {
 }
 
 function emptyFollowingForm(): FollowingFormState {
-  return { name: "", type: "github", source: "", channelIds: [], notify: true, includePrerelease: false }
+  return {
+    name: "",
+    type: "github",
+    source: "",
+    channelIds: [],
+    notify: true,
+    includePrerelease: false,
+    checkIntervalMinutes: FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+  }
 }
 
 interface FollowingFormSeed {
@@ -57,6 +71,7 @@ export function followingFormFromRow(f: FollowingWithChannels): FollowingFormSee
       channelIds: (f.channels ?? []).map((c) => c.id),
       notify: f.notify,
       includePrerelease: f.includePrerelease,
+      checkIntervalMinutes: f.checkIntervalMinutes || FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
     },
     category: def ? def.category : "",
     fieldValues: def ? splitSourceFields(def, f.sourceLabel) : [],

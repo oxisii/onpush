@@ -56,7 +56,7 @@ export default {
     const task = (key: ScheduledTaskKey, fn: () => Promise<unknown>) =>
       runTask(key, intervals[key], fn)
 
-    // 追踪（GitHub 新版本 / RSS / RSSHub）：按 lastCheckedAt 错峰，每个关注最多每 30 分钟一次
+    // 追踪（GitHub 新版本 / RSS / RSSHub）：全局节拍巡检，按每条追踪的刷新频率到期判断
     ctx.waitUntil(task("following", () => runFollowingSweep(db, now, readRsshubConfig(env))))
     ctx.waitUntil(
       task("monitor", async () => {

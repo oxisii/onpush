@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server"
 import { and, eq, inArray } from "drizzle-orm"
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { getDb } from "@/lib/db"
-import { followings, followingChannels, FOLLOWING_TYPES, RSSHUB_TARGETS } from "@/lib/db/schema/followings"
+import {
+  followings,
+  followingChannels,
+  FOLLOWING_TYPES,
+  RSSHUB_TARGETS,
+  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MIN_CHECK_INTERVAL_MINUTES,
+  FOLLOWING_MAX_CHECK_INTERVAL_MINUTES,
+} from "@/lib/db/schema/followings"
 import { channels } from "@/lib/db/schema/channels"
 import { listFollowingsForUser } from "@/lib/db/queries"
 import { requireUser, zodErrorResponse } from "@/lib/api-auth"
@@ -25,6 +33,12 @@ const createSchema = z.object({
   channelIds: z.array(z.string().min(1)).min(1, "至少选择一个推送通道"),
   notify: z.boolean().optional(),
   includePrerelease: z.boolean().optional(),
+  checkIntervalMinutes: z
+    .number()
+    .int()
+    .min(FOLLOWING_MIN_CHECK_INTERVAL_MINUTES)
+    .max(FOLLOWING_MAX_CHECK_INTERVAL_MINUTES)
+    .optional(),
 })
 
 export async function GET() {
@@ -86,6 +100,7 @@ export async function POST(request: NextRequest) {
       targetId: "",
       notify: parsed.notify ?? true,
       includePrerelease: parsed.includePrerelease ?? false,
+      checkIntervalMinutes: parsed.checkIntervalMinutes ?? FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
       status: "active" as const,
       createdAt: now,
       updatedAt: now,

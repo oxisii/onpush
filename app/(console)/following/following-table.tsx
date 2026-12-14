@@ -17,6 +17,7 @@ import { channelNamesPreview } from "@/lib/following/channel-preview"
 import { ChannelBadges } from "@/components/channel-badges"
 import { followingTypeLabel } from "@/lib/following/type-label"
 import { isRetiredRsshubTarget } from "@/lib/following/retired-sources"
+import { formatCheckInterval } from "@/lib/following/interval"
 import type { FollowingWithChannels } from "@/lib/db/schema/followings"
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -45,12 +46,13 @@ export function FollowingTable({
   onResume: (f: FollowingWithChannels) => void
 }) {
   return (
-    <TablePanel minWidthClass="lg:min-w-[880px]" tableClassName="table-fixed">
+    <TablePanel minWidthClass="lg:min-w-[968px]" tableClassName="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[88px]">类型</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[200px]">通道</TableHead>
+          <TableHead className="hidden lg:table-cell lg:w-[88px]">频率</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[64px]">推送</TableHead>
@@ -60,7 +62,7 @@ export function FollowingTable({
       <TableBody>
         {list.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+            <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
               未找到匹配的追踪
             </TableCell>
           </TableRow>
@@ -77,6 +79,7 @@ export function FollowingTable({
                 />
                 <RowMeta>
                   <span>{followingTypeLabel(f)}</span>
+                  <span>每 {formatCheckInterval(f.checkIntervalMinutes)} 检查</span>
                   <span>{f.lastCheckedAt ? formatDate(f.lastCheckedAt) : "未检查"}</span>
                   <span className="min-w-0 truncate">
                     {channelNamesPreview((f.channels ?? []).map((c) => c.name)) || "未挂通道"}
@@ -90,6 +93,9 @@ export function FollowingTable({
                   titleFor={(c) => channelTypeLabel(c.type)}
                   emptyLabel="未挂通道"
                 />
+              </TableCell>
+              <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                每 {formatCheckInterval(f.checkIntervalMinutes)}
               </TableCell>
               <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                 {f.lastCheckedAt ? formatDate(f.lastCheckedAt) : "—"}
