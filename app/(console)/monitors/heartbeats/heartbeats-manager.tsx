@@ -137,7 +137,7 @@ export function HeartbeatsManager({
               <TableHead className="hidden lg:table-cell lg:w-[128px]">下次到期</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[128px]">上次打卡</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[128px]">打卡地址</TableHead>
-              <TableHead className="w-[56px] text-right lg:w-[128px]">操作</TableHead>
+              <TableHead className="w-[64px] text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

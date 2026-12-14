@@ -174,7 +174,7 @@ export function IntegrationsManager({
               <TableHead className="hidden lg:table-cell lg:w-[200px]">Webhook 地址</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[88px]">密钥</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[72px]">状态</TableHead>
-              <TableHead className="w-[56px] text-right lg:w-[232px]">操作</TableHead>
+              <TableHead className="w-[64px] text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
