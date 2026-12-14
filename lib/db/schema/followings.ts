@@ -29,11 +29,8 @@ export type FollowingStatus = (typeof FOLLOWING_STATUSES)[number]
 
 /** 连续失败 5 次自动暂停 */
 export const FOLLOWING_MAX_CONSECUTIVE_FAILURES = 5
-/** 每条追踪默认刷新频率（分钟） */
 export const FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES = 15
-/** 刷新频率下限（分钟） */
 export const FOLLOWING_MIN_CHECK_INTERVAL_MINUTES = 5
-/** 刷新频率上限（7 天，分钟） */
 export const FOLLOWING_MAX_CHECK_INTERVAL_MINUTES = 7 * 24 * 60
 
 export const followings = sqliteTable("followings", {

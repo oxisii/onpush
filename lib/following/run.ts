@@ -294,7 +294,6 @@ export async function checkFollowing(
   }
 }
 
-/** 全局任务只作巡检节拍：按每条追踪自己的刷新频率判断到期，未到期跳过 */
 export async function runFollowingSweep(
   db: PushDb,
   now: Date = new Date(),
