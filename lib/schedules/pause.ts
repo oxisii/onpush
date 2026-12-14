@@ -7,7 +7,6 @@ const TOGGLE_MAP: Record<string, Partial<Record<ScheduleToggleAction, ScheduledP
   paused: { resume: "pending" },
 }
 
-/** 暂停/恢复的合法目标状态，非法组合返回 null 由调用方忽略 */
 export function scheduleToggleStatus(
   status: ScheduledPush["status"],
   action: ScheduleToggleAction,

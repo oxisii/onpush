@@ -35,7 +35,6 @@ export async function PATCH(
   if (!row) return NextResponse.json({ error: "定时推送不存在" }, { status: 404 })
   const db = getDb()
   const json = (await request.json().catch(() => ({}))) as { action?: string }
-  // 仅支持取消（pending -> cancelled）与暂停/恢复（pending <-> paused）
   if (json.action === "cancel" && row.status === "pending") {
     await db.update(scheduledPushes).set({ status: "cancelled" }).where(eq(scheduledPushes.id, id))
   } else if (json.action === "pause" || json.action === "resume") {
