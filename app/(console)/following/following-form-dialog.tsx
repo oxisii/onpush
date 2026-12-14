@@ -396,20 +396,22 @@ export function FollowingFormDialog({
                 </SelectContent>
               </Select>
               {intervalCustom ? (
-                <Input
-                  type="number"
-                  min={FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}
-                  max={FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}
-                  value={form.checkIntervalMinutes || ""}
-                  onChange={(e) => setCustomInterval(e.target.value)}
-                  placeholder={`${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`}
-                  className="w-[140px]"
-                />
+                <>
+                  <Input
+                    type="number"
+                    min={FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}
+                    max={FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}
+                    value={form.checkIntervalMinutes || ""}
+                    onChange={(e) => setCustomInterval(e.target.value)}
+                    placeholder={`${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`}
+                    className="w-[140px]"
+                  />
+                  <span className="text-xs text-muted-foreground">分钟</span>
+                </>
               ) : null}
-              <span className="text-xs text-muted-foreground">分钟</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              每条追踪独立计时，{FOLLOWING_MIN_CHECK_INTERVAL_MINUTES} 分钟到 7 天之间
+              每条独立计时，{FOLLOWING_MIN_CHECK_INTERVAL_MINUTES} 分钟到 7 天
             </p>
           </div>
           {editing ? (

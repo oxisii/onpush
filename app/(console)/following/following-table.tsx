@@ -46,17 +46,17 @@ export function FollowingTable({
   onResume: (f: FollowingWithChannels) => void
 }) {
   return (
-    <TablePanel minWidthClass="lg:min-w-[968px]" tableClassName="table-fixed">
+    <TablePanel minWidthClass="lg:min-w-[936px]" tableClassName="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead>名称</TableHead>
-          <TableHead className="hidden lg:table-cell lg:w-[88px]">类型</TableHead>
+          <TableHead className="hidden lg:table-cell lg:w-[104px]">类型</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[200px]">通道</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[88px]">频率</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
           <TableHead className="hidden lg:table-cell lg:w-[64px]">推送</TableHead>
-          <TableHead className="w-[56px] text-right lg:w-[232px]">操作</TableHead>
+          <TableHead className="w-[64px] text-right">操作</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -101,12 +101,9 @@ export function FollowingTable({
                 {f.lastCheckedAt ? formatDate(f.lastCheckedAt) : "—"}
               </TableCell>
               <TableCell className="hidden lg:table-cell">
-                <span className={meta.cls}>{meta.label}</span>
-                {f.lastError ? (
-                  <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={f.lastError}>
-                    {f.lastError}
-                  </div>
-                ) : null}
+                <span className={meta.cls} title={f.lastError ?? undefined}>
+                  {meta.label}
+                </span>
               </TableCell>
               <TableCell className="hidden lg:table-cell">
                 <Switch checked={f.notify} onCheckedChange={() => onToggleNotify(f)} />

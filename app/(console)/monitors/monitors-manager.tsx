@@ -222,7 +222,7 @@ export function MonitorsManager({
               <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[152px]">推送目标</TableHead>
-              <TableHead className="w-[56px] text-right lg:w-[176px]">操作</TableHead>
+              <TableHead className="w-[64px] text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
