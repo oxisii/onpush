@@ -31,7 +31,6 @@ export function RowStatusDot({
         <Tooltip.Trigger
           type="button"
           aria-label={label}
-          title={label}
           className="-ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span aria-hidden="true" className={cn("size-2 rounded-full", toneClasses[tone])} />
