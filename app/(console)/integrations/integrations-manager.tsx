@@ -33,6 +33,7 @@ import { TablePanel } from "@/components/shell/table-panel"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { RowStatusDot } from "@/components/shell/row-status-dot"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
 import type { Integration } from "@/lib/db/schema/integrations"
 import { EmptyPanel } from "@/components/shell/empty-screen"
@@ -177,14 +178,13 @@ export function IntegrationsManager({
       {list.length === 0 ? (
         <EmptyPanel text="还没有 Webhook 集成" />
       ) : (
-        <TablePanel minWidthClass="lg:min-w-[900px]" tableClassName="table-fixed">
+        <TablePanel minWidthClass="lg:min-w-[828px]" tableClassName="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[88px]">平台</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[200px]">Webhook 地址</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[88px]">密钥</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[72px]">状态</TableHead>
               <TableHead className="w-[64px] text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -194,12 +194,8 @@ export function IntegrationsManager({
                 <TableCell className="font-medium text-foreground">
                   <RowTitle
                     name={i.name}
-                    badge={
-                      i.isActive ? (
-                        <span className="kumo-badge kumo-badge-success lg:hidden">启用</span>
-                      ) : (
-                        <span className="kumo-badge kumo-badge-neutral lg:hidden">停用</span>
-                      )
+                    leading={
+                      <RowStatusDot label={i.isActive ? "启用" : "停用"} tone={i.isActive ? "success" : "neutral"} />
                     }
                   />
                   <RowMeta>
@@ -213,13 +209,6 @@ export function IntegrationsManager({
                 </TableCell>
                 <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
                   {i.secret.slice(0, 6)}…
-                </TableCell>
-                <TableCell className="hidden whitespace-nowrap lg:table-cell">
-                  {i.isActive ? (
-                    <span className="kumo-badge kumo-badge-success">启用</span>
-                  ) : (
-                    <span className="kumo-badge kumo-badge-neutral">停用</span>
-                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   <RowActions

@@ -39,6 +39,7 @@ import { Switch } from "@/components/ui/switch"
 import { RowActions } from "@/components/shell/row-actions"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
+import { RowStatusDot, type RowStatusTone } from "@/components/shell/row-status-dot"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
 import { formatDate } from "@/lib/utils"
 import type { Monitor } from "@/lib/db/schema/monitors"
@@ -51,14 +52,14 @@ const TYPE_LABELS: Record<string, string> = {
   api: "多步 API",
 }
 
-const STATUS_META: Record<string, { label: string; cls: string }> = {
-  up: { label: "正常", cls: "kumo-badge kumo-badge-success" },
-  down: { label: "故障", cls: "kumo-badge" },
-  pending: { label: "复查中", cls: "kumo-badge kumo-badge-neutral" },
-  unknown: { label: "未知", cls: "kumo-badge kumo-badge-neutral" },
+const STATUS_META: Record<string, { label: string; tone: RowStatusTone }> = {
+  up: { label: "正常", tone: "success" },
+  down: { label: "故障", tone: "danger" },
+  pending: { label: "复查中", tone: "warning" },
+  unknown: { label: "未知", tone: "neutral" },
 }
 
-const PAUSED_META = { label: "已暂停", cls: "kumo-badge kumo-badge-neutral" }
+const PAUSED_META = { label: "已暂停", tone: "neutral" } as const
 
 const CONFIG_PLACEHOLDER: Record<string, string> = {
   http: '{"url":"https://example.com","method":"GET","expectedStatus":"200-299","keywords":["OK"],"timeoutMs":10000}',
@@ -227,13 +228,12 @@ export function MonitorsManager({
       {list.length === 0 ? (
         <EmptyPanel text="还没有监控，点击右上角新建一个" />
       ) : (
-        <TablePanel minWidthClass="lg:min-w-[920px]" tableClassName="table-fixed">
+        <TablePanel minWidthClass="lg:min-w-[832px]" tableClassName="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>名称</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[88px]">类型</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[80px]">间隔</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[88px]">状态</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
               <TableHead className="hidden lg:table-cell lg:w-[152px]">推送目标</TableHead>
               <TableHead className="w-[64px] text-right">操作</TableHead>
@@ -248,7 +248,12 @@ export function MonitorsManager({
                   <TableCell className="font-medium text-foreground">
                     <RowTitle
                       name={m.name}
-                      badge={<span className={`${rowMeta.cls} lg:hidden`}>{rowMeta.label}</span>}
+                      leading={
+                        <RowStatusDot
+                          {...rowMeta}
+                          detail={m.lastCheckAt ? `上次检查：${formatDate(m.lastCheckAt)}` : undefined}
+                        />
+                      }
                     />
                     <RowMeta>
                       <span>{TYPE_LABELS[m.type] ?? m.type}</span>
@@ -263,7 +268,6 @@ export function MonitorsManager({
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">{TYPE_LABELS[m.type] ?? m.type}</TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{m.intervalMinutes} 分钟</TableCell>
-                  <TableCell className="hidden lg:table-cell"><span className={rowMeta.cls}>{rowMeta.label}</span></TableCell>
                   <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
                     {m.lastCheckAt ? formatDate(m.lastCheckAt) : "—"}
                   </TableCell>
