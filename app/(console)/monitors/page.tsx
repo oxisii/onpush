@@ -26,10 +26,11 @@ export default async function MonitorsPage() {
     <div>
       <PageHeader
         title="健康检查"
-        description="网站 / TCP / DNS / 多步 API 主动巡检，故障确认后推送一次，恢复再推一次"
+        description="定期检查服务，故障和恢复时发送通知"
       />
       <MonitorsManager
         initialMonitors={monitorList}
+        renderedAt={Date.now()}
         endpoints={endpointList.map((e) => ({ id: e.id, name: e.name }))}
       />
     </div>

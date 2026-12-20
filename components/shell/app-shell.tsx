@@ -47,6 +47,9 @@ export function AppShell({ user, children }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false)
   const slots: ShellSlots = { title: titleSlot, actions: actionsSlot }
   const groups = visibleAdminNav()
+  const activeHref = groups.flatMap((group) => group.items)
+    .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
 
   useEffect(() => {
     const sync = () => {
@@ -129,8 +132,7 @@ export function AppShell({ user, children }: AppShellProps) {
               <div key={group.key} className="shell-section">
                 <div className="shell-section-label">{group.label}</div>
                 {group.items.map((item) => {
-                  const active =
-                    pathname === item.href || pathname.startsWith(`${item.href}/`)
+                  const active = item.href === activeHref
                   const Icon = item.icon
                   return (
                     <Link

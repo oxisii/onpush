@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import {
   Dialog,
   DialogContent,
@@ -22,28 +22,18 @@ import {
 } from "@/components/ui/dialog"
 import {
   Select,
-  SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table"
-import { TablePanel } from "@/components/shell/table-panel"
-import { Switch } from "@/components/ui/switch"
 import { RowActions } from "@/components/shell/row-actions"
-import { RowMeta } from "@/components/shell/row-meta"
-import { RowTitle } from "@/components/shell/row-title"
 import { RowStatusDot, type RowStatusTone } from "@/components/shell/row-status-dot"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
-import { formatDate } from "@/lib/utils"
+import { MonitoringTable, MonitoringRow, MonitoringField, MonitoringSelectContent, fetchMonitoring, monitoringTime, useMonitoringAction, useMonitoringClock } from "@/components/monitoring-ui"
+import { useToast } from "@/components/ui/use-toast"
+import type { CheckResult } from "@/lib/monitors/checks"
 import type { Monitor } from "@/lib/db/schema/monitors"
-import { EmptyPanel } from "@/components/shell/empty-screen"
+import { EmptyScreen } from "@/components/shell/empty-screen"
 
 const TYPE_LABELS: Record<string, string> = {
   http: "网站",
@@ -96,17 +86,21 @@ const emptyForm: FormState = {
 export function MonitorsManager({
   initialMonitors,
   endpoints,
+  renderedAt,
 }: {
   initialMonitors: Monitor[]
   endpoints: Target[]
+  renderedAt: number
 }) {
-  const router = useRouter()
+  const { toast } = useToast()
+  const { timezone, now } = useMonitoringClock(renderedAt)
   const [list, setList] = useState<Monitor[]>(initialMonitors)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Monitor | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const { pending, perform } = useMonitoringAction()
 
   function openCreate() {
     setEditing(null)
@@ -138,11 +132,11 @@ export function MonitorsManager({
     setBusy(true)
     setError("")
     try {
-      let config: any
+      let config: unknown
       try {
         config = JSON.parse(form.config || "{}")
       } catch {
-        throw new Error("config 不是合法 JSON")
+        throw new Error("检查配置需要有效的 JSON")
       }
       const body = {
         name: form.name,
@@ -154,22 +148,18 @@ export function MonitorsManager({
         isActive: form.isActive,
         isPublic: form.isPublic,
       }
-      const res = await fetch(
+      const updated = await fetchMonitoring<Monitor>(
         editing ? `/api/monitors/${editing.id}` : "/api/monitors",
         {
           method: editing ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
+        "保存失败",
       )
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as any
-        throw new Error(data.error || "保存失败")
-      }
+      setList((prev) => editing ? prev.map((row) => row.id === updated.id ? updated : row) : [updated, ...prev])
       setOpen(false)
-      router.refresh()
-      const fresh = await fetch("/api/monitors").then((r) => r.json() as Promise<any>)
-      setList(fresh)
+      toast({ title: "已保存" })
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败")
     } finally {
@@ -177,34 +167,39 @@ export function MonitorsManager({
     }
   }
 
-  async function remove(m: Monitor) {
-    if (!window.confirm(`确认删除监控「${m.name}」？`)) return
-    await fetch(`/api/monitors/${m.id}`, { method: "DELETE" })
-    router.refresh()
-    setList((prev) => prev.filter((x) => x.id !== m.id))
+  function remove(m: Monitor) {
+    if (!window.confirm(`删除「${m.name}」？`)) return
+    return perform(async () => {
+      await fetchMonitoring(`/api/monitors/${m.id}`, { method: "DELETE" }, "删除失败")
+      setList((prev) => prev.filter((row) => row.id !== m.id))
+      toast({ title: "已删除" })
+    }, "删除失败")
   }
 
-  async function runNow(m: Monitor) {
-    await fetch(`/api/monitors/${m.id}/run`, { method: "POST" })
-    router.refresh()
-    const fresh = await fetch("/api/monitors").then((r) => r.json() as Promise<any>)
-    setList(fresh)
+  function togglePause(m: Monitor) {
+    return perform(async () => {
+      const updated = await fetchMonitoring<Monitor>(`/api/monitors/${m.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !m.isActive }),
+      }, "状态更新失败")
+      setList((prev) => prev.map((row) => row.id === updated.id ? updated : row))
+      toast({ title: updated.isActive ? "已恢复" : "已暂停" })
+    }, "状态更新失败")
   }
 
-  async function togglePause(m: Monitor) {
-    await fetch(`/api/monitors/${m.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: !m.isActive }),
-    })
-    router.refresh()
-    const fresh = await fetch("/api/monitors").then((r) => r.json() as Promise<any>)
-    setList(fresh)
+  function runNow(m: Monitor) {
+    toast({ title: "检查中…" })
+    return perform(async () => {
+      const result = await fetchMonitoring<CheckResult>(`/api/monitors/${m.id}/run`, { method: "POST" }, "检查失败")
+      toast({ title: result.ok ? "检查通过" : "检查失败", variant: result.ok ? "default" : "destructive" })
+    }, "检查失败")
   }
 
   return (
     <div>
       <PageToolbar
+        className="flex-row items-center justify-between"
         start={
           <Link
             href="/monitors/heartbeats"
@@ -217,7 +212,7 @@ export function MonitorsManager({
           <>
             <ToolbarSecondaryButton asChild>
               <a href="/status" target="_blank" rel="noopener noreferrer">
-                公开状态页
+                状态页
               </a>
             </ToolbarSecondaryButton>
             <ToolbarButton onClick={openCreate}>新建</ToolbarButton>
@@ -226,147 +221,103 @@ export function MonitorsManager({
       />
 
       {list.length === 0 ? (
-        <EmptyPanel text="还没有监控，点击右上角新建一个" />
+        <EmptyScreen headline="暂无健康检查" description="新建检查，接收服务故障和恢复通知" />
       ) : (
-        <TablePanel minWidthClass="lg:min-w-[832px]" tableClassName="table-fixed">
-          <TableHeader>
-            <TableRow>
-              <TableHead>名称</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[88px]">类型</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[80px]">间隔</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[128px]">上次检查</TableHead>
-              <TableHead className="hidden lg:table-cell lg:w-[152px]">推送目标</TableHead>
-              <TableHead className="w-[64px] text-right">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((m) => {
-              const meta = STATUS_META[m.status] ?? STATUS_META.unknown
-              const rowMeta = m.isActive ? meta : PAUSED_META
-              return (
-                <TableRow key={m.id}>
-                  <TableCell className="font-medium text-foreground">
-                    <RowTitle
-                      name={m.name}
-                      leading={
-                        <RowStatusDot
-                          {...rowMeta}
-                          detail={m.lastCheckAt ? `上次检查：${formatDate(m.lastCheckAt)}` : undefined}
-                        />
-                      }
-                    />
-                    <RowMeta>
-                      <span>{TYPE_LABELS[m.type] ?? m.type}</span>
-                      <span>{m.intervalMinutes} 分钟</span>
-                      <span>{m.lastCheckAt ? formatDate(m.lastCheckAt) : "未检查"}</span>
-                      <span className="min-w-0 truncate">
-                        {m.targetType ? "推送接口" : "不推送"}
-                        {m.targetId ? ` ${m.targetId.slice(0, 8)}…` : ""}
-                      </span>
-                      <span>{m.isPublic ? "状态页公开" : "状态页私有"}</span>
-                    </RowMeta>
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground lg:table-cell">{TYPE_LABELS[m.type] ?? m.type}</TableCell>
-                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{m.intervalMinutes} 分钟</TableCell>
-                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
-                    {m.lastCheckAt ? formatDate(m.lastCheckAt) : "—"}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground lg:table-cell">
-                    {m.targetType ? "推送接口" : "不推送"}
-                    {m.targetId ? ` ${m.targetId.slice(0, 8)}…` : ""}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <RowActions
-                      actions={[
-                        { label: pauseToggleLabel(!m.isActive), onSelect: () => togglePause(m) },
-                        { label: "检查", onSelect: () => runNow(m) },
-                        { label: "编辑", onSelect: () => openEdit(m) },
-                        { label: "删除", onSelect: () => remove(m), danger: true },
-                      ]}
-                    />
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </TablePanel>
+        <MonitoringTable columns={["类型", "间隔", "上次检查", "推送目标"]}>
+          {list.map((m) => {
+            const status = m.isActive ? STATUS_META[m.status] ?? STATUS_META.unknown : PAUSED_META
+            const checked = monitoringTime(m.lastCheckAt, timezone, now, "未检查")
+            const target = endpoints.find((endpoint) => endpoint.id === m.targetId)?.name
+            return (
+              <MonitoringRow
+                key={m.id}
+                name={m.name}
+                status={<RowStatusDot {...status} detail={`上次检查：${checked} · ${m.isPublic ? "公开" : "私有"}`} />}
+                details={[TYPE_LABELS[m.type] ?? "未知类型", `${m.intervalMinutes} 分钟`, checked, target ?? "不推送"]}
+                actions={<RowActions disabled={pending} actions={[
+                  { label: pauseToggleLabel(!m.isActive), onSelect: () => togglePause(m) },
+                  { label: "检查", onSelect: () => runNow(m) },
+                  { label: "编辑", onSelect: () => openEdit(m) },
+                  { label: "删除", onSelect: () => remove(m), danger: true },
+                ]} />}
+              />
+            )
+          })}
+        </MonitoringTable>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
-            <DialogTitle>{editing ? "编辑监控" : "新建监控"}</DialogTitle>
-            <DialogDescription>
-              首次失败会延迟 1 分钟复查，确认故障后只推送一次；恢复时再推送一次并带故障时长
-            </DialogDescription>
+            <DialogTitle>{editing ? "编辑检查" : "新建检查"}</DialogTitle>
+            <DialogDescription className="sr-only">设置检查方式和通知</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 py-2">
-            <div className="grid gap-1.5">
-              <Label>名称</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="官网首页" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5">
-                <Label>类型</Label>
+          <form className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault()
+            if (!busy) void submit()
+          }}>
+            <div className="grid gap-3 py-2">
+              <MonitoringField id="monitor-name" label="名称">
+                <Input id="monitor-name" required maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="官网首页" />
+              </MonitoringField>
+              <MonitoringField id="monitor-type" label="类型" hint="网站、端口、域名记录或最多 5 步的 API 检查">
                 <Select
                   value={form.type}
                   onValueChange={(v) => setForm({ ...form, type: v, config: CONFIG_PLACEHOLDER[v] ?? form.config })}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="http">网站（状态码/关键字/耗时）</SelectItem>
+                  <SelectTrigger id="monitor-type"><SelectValue /></SelectTrigger>
+                  <MonitoringSelectContent>
+                    <SelectItem value="http">网站</SelectItem>
                     <SelectItem value="tcp">TCP 端口</SelectItem>
                     <SelectItem value="dns">DNS 记录</SelectItem>
-                    <SelectItem value="api">多步 API（最多 5 步）</SelectItem>
-                  </SelectContent>
+                    <SelectItem value="api">多步 API</SelectItem>
+                  </MonitoringSelectContent>
                 </Select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label>巡检间隔</Label>
+              </MonitoringField>
+              <MonitoringField id="monitor-config" label="检查配置" hint="按所选类型填写 JSON 配置，可从预填示例开始">
+                <Textarea id="monitor-config"
+                  rows={8}
+                  className="font-mono text-xs"
+                  value={form.config}
+                  onChange={(e) => setForm({ ...form, config: e.target.value })}
+                />
+              </MonitoringField>
+              <MonitoringField id="monitor-interval" label="检查间隔" hint="首次失败后隔 1 分钟复查，确认故障和恢复时各通知一次">
                 <Select value={form.intervalMinutes} onValueChange={(v) => setForm({ ...form, intervalMinutes: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
+                  <SelectTrigger id="monitor-interval"><SelectValue /></SelectTrigger>
+                  <MonitoringSelectContent>
                     {[1, 5, 15, 30, 60].map((n) => (
                       <SelectItem key={n} value={String(n)}>{n} 分钟</SelectItem>
                     ))}
-                  </SelectContent>
+                  </MonitoringSelectContent>
                 </Select>
+              </MonitoringField>
+              <MonitoringField id="monitor-target" label="推送目标">
+                <Select value={form.targetId || "none"} onValueChange={(v) => setForm({ ...form, targetId: v === "none" ? "" : v })}>
+                  <SelectTrigger id="monitor-target"><SelectValue placeholder="不推送" /></SelectTrigger>
+                  <MonitoringSelectContent>
+                    <SelectItem value="none">不推送</SelectItem>
+                    {endpoints.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                    ))}
+                  </MonitoringSelectContent>
+                </Select>
+              </MonitoringField>
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="monitor-public">公开状态</Label>
+                <Switch
+                  id="monitor-public"
+                  checked={form.isPublic}
+                  onCheckedChange={(v) => setForm({ ...form, isPublic: v })}
+                />
               </div>
+              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
             </div>
-            <div className="grid gap-1.5">
-              <Label>推送目标</Label>
-              <Select value={form.targetId || "none"} onValueChange={(v) => setForm({ ...form, targetId: v === "none" ? "" : v })}>
-                <SelectTrigger><SelectValue placeholder="不推送" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">不推送</SelectItem>
-                  {endpoints.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <Label>状态页公开</Label>
-              <Switch
-                checked={form.isPublic}
-                onCheckedChange={(v) => setForm({ ...form, isPublic: v })}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>配置（JSON）</Label>
-              <Textarea
-                rows={8}
-                className="font-mono text-xs"
-                value={form.config}
-                onChange={(e) => setForm({ ...form, config: e.target.value })}
-              />
-            </div>
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>取消</Button>
-            <Button onClick={submit} disabled={busy}>{busy ? "保存中…" : "保存"}</Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" disabled={busy} variant="outline" onClick={() => setOpen(false)}>取消</Button>
+              <Button type="submit" disabled={busy}>{busy ? "保存中…" : "保存"}</Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
