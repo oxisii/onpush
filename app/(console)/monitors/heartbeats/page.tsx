@@ -26,10 +26,11 @@ export default async function HeartbeatsPage() {
     <div>
       <PageHeader
         title="心跳监控"
-        description="任务按 cron 表达式到点打卡，未打卡则推送一次。打卡地址：GET /hb/:id 或 /api/heartbeat/:id"
+        description="按计划接收打卡，漏报时发送通知"
       />
       <HeartbeatsManager
         initial={list}
+        renderedAt={Date.now()}
         endpoints={endpointList.map((e) => ({ id: e.id, name: e.name }))}
       />
     </div>

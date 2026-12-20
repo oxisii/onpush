@@ -19,9 +19,11 @@ type RowAction = {
 export function RowActions({
   actions,
   className,
+  disabled,
 }: {
   actions: RowAction[]
   className?: string
+  disabled?: boolean
 }) {
   if (actions.length === 0) return null
 
@@ -29,7 +31,7 @@ export function RowActions({
     <div className={cn("flex justify-end", className)}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="h-9 w-9 p-0">
+          <Button disabled={disabled} variant="ghost" size="sm" className="h-9 w-9 p-0">
             <MoreHorizontal className="h-4 w-4" />
             <span className="sr-only">条目操作</span>
           </Button>
