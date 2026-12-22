@@ -1,0 +1,168 @@
+{
+  "login_path": "/settings (existing session)",
+  "desktop_light_mode": "light",
+  "desktop_dark_mode": "dark",
+  "mobile_light_mode": "light",
+  "mobile_dark_mode": "dark",
+  "layout_1440": {
+    "groups": [
+      "系统任务",
+      "通道保活"
+    ],
+    "count": 10,
+    "widths": [
+      120
+    ],
+    "heights": [
+      36
+    ],
+    "xs": [
+      535,
+      889,
+      1243
+    ],
+    "scrollWidth": 1440,
+    "innerWidth": 1440
+  },
+  "layout_390": {
+    "count": 10,
+    "widths": [
+      120
+    ],
+    "heights": [
+      36
+    ],
+    "xs": [
+      237
+    ],
+    "scrollWidth": 390,
+    "innerWidth": 390
+  },
+  "toasts": {
+    "desktopToastLight": {
+      "dataMode": "light",
+      "toastCount": 1,
+      "viewport": {
+        "x": 1044,
+        "y": 930,
+        "w": 380,
+        "h": 54,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toast": {
+        "x": 1044,
+        "y": 930,
+        "w": 380,
+        "h": 54,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toastText": "设置已保存",
+      "toastInsideViewport": true,
+      "visibility": "visible",
+      "opacity": "1",
+      "hitTestInsideToast": true
+    },
+    "desktopToastDark": {
+      "dataMode": "dark",
+      "toastCount": 1,
+      "viewport": {
+        "x": 1044,
+        "y": 930,
+        "w": 380,
+        "h": 54,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toast": {
+        "x": 1044,
+        "y": 930,
+        "w": 380,
+        "h": 54,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toastText": "设置已保存",
+      "toastInsideViewport": true,
+      "visibility": "visible",
+      "opacity": "1",
+      "hitTestInsideToast": true
+    },
+    "desktopToastFailure": {
+      "dataMode": "light",
+      "toastCount": 1,
+      "viewport": {
+        "x": 1044,
+        "y": 908,
+        "w": 380,
+        "h": 76,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toast": {
+        "x": 1044,
+        "y": 908,
+        "w": 380,
+        "h": 76,
+        "right": 1424,
+        "bottom": 984
+      },
+      "toastText": "保存失败保留天数至少 1 天",
+      "toastInsideViewport": true,
+      "visibility": "visible",
+      "opacity": "1",
+      "hitTestInsideToast": true
+    },
+    "mobileToastLight": {
+      "dataMode": "light",
+      "toastCount": 1,
+      "viewport": {
+        "x": 0,
+        "y": 758,
+        "w": 390,
+        "h": 86,
+        "right": 390,
+        "bottom": 844
+      },
+      "toast": {
+        "x": 16,
+        "y": 774,
+        "w": 358,
+        "h": 54,
+        "right": 374,
+        "bottom": 828
+      },
+      "toastText": "设置已保存",
+      "toastInsideViewport": true,
+      "visibility": "visible",
+      "opacity": "1",
+      "hitTestInsideToast": true
+    },
+    "mobileToastDark": {
+      "dataMode": "dark",
+      "toastCount": 1,
+      "viewport": {
+        "x": 0,
+        "y": 758,
+        "w": 390,
+        "h": 86,
+        "right": 390,
+        "bottom": 844
+      },
+      "toast": {
+        "x": 16,
+        "y": 774,
+        "w": 358,
+        "h": 54,
+        "right": 374,
+        "bottom": 828
+      },
+      "toastText": "设置已保存",
+      "toastInsideViewport": true,
+      "visibility": "visible",
+      "opacity": "1",
+      "hitTestInsideToast": true
+    }
+  }
+}
