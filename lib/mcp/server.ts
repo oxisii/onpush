@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import { buildMcpContext, registerTools, type McpContext } from "./tools"
+import { buildMcpContext, registerTools, type McpContext, type McpMeta } from "./tools"
 import type { PushDb } from "@/lib/push"
 import type { McpKeyTier } from "@/lib/db/schema/mcp-keys"
 
@@ -9,7 +9,7 @@ const MCP_SERVER_VERSION = "0.3.0"
 export async function createMcpServer(
   db: PushDb,
   tier: McpKeyTier,
-  meta?: { keyName?: string; ip?: string | null; userAgent?: string | null },
+  meta?: McpMeta,
 ): Promise<McpServer | null> {
   const ctx: McpContext | null = await buildMcpContext(db, tier, meta)
   if (!ctx) return null

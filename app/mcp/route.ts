@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db"
 import { verifyMcpKey } from "@/lib/mcp/keys"
 import { consumeRateLimit, MCP_RATE_LIMIT } from "@/lib/rate-limit"
 import { createMcpServer } from "@/lib/mcp/server"
+import { resolveMcpKeyOwner } from "@/lib/push-history"
 import { readRequestBodyLimited, HttpBodyLimitError } from "@/lib/http-body"
 
 export const dynamic = "force-dynamic"
@@ -33,7 +34,9 @@ export async function POST(req: Request) {
   }
 
   const server = await createMcpServer(db, record.tier, {
+    keyId: record.id,
     keyName: record.name,
+    owner: await resolveMcpKeyOwner(db, record),
     ip: req.headers.get("cf-connecting-ip"),
     userAgent: req.headers.get("user-agent"),
   })

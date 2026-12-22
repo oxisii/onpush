@@ -11,7 +11,12 @@ function registeredTools(tier: McpKeyTier): string[] {
       names.push(name)
     },
   } as unknown as McpServer
-  const ctx = { db: {} as never, ownerId: "u1", tier } as McpContext
+  const ctx = {
+    db: {} as never,
+    ownerId: "u1",
+    tier,
+    source: { type: "mcp", userId: "u1" },
+  } as McpContext
   registerTools(server, ctx)
   return names
 }

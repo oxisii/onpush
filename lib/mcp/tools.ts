@@ -11,7 +11,7 @@ import { registerFollowingTools } from "./tools/followings"
 import { registerMiscTools } from "./tools/misc"
 
 export { buildMcpContext } from "./context"
-export type { McpContext } from "./context"
+export type { McpContext, McpMeta } from "./context"
 
 export function registerTools(server: McpServer, ctx: McpContext) {
   registerPushTools(server, ctx)

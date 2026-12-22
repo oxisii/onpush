@@ -26,6 +26,7 @@ function captureTools(tier: McpKeyTier, monitors: any[]) {
     } as never,
     ownerId: "u1",
     tier,
+    source: { type: "mcp", userId: "u1" },
   } as McpContext
   registerMonitorListTools(server, ctx)
   return handlers

@@ -9,8 +9,15 @@ import {
   setRetentionDays,
   SUMMARY_LENGTH,
   DEFAULT_RETENTION_DAYS,
+  maskLegacyMcpKey,
+  mcpOwnerFallback,
+  normalizeOwnerName,
+  ownerLabel,
+  resolveMcpKeyOwner,
+  sourceOwnerText,
 } from "@/lib/push-history"
-import { sendToEndpoint } from "@/lib/push"
+import { sendToChannels, sendToEndpoint } from "@/lib/push"
+import { buildMcpContext } from "@/lib/mcp/context"
 
 function insertStub(capture: { values?: any }, fail = false) {
   return {
@@ -334,5 +341,173 @@ describe("listPushHistory", () => {
     expect(byChannel.map((r) => r.id)).toEqual(["h2"])
     const limited = await listPushHistory(dbWith(rows), "u1", { limit: 1 })
     expect(limited).toHaveLength(1)
+  })
+})
+
+describe("MCP 密钥归属", () => {
+  it("有备注名时归因为净化后的备注名", async () => {
+    const capture: { values?: any } = {}
+    await recordPushHistory(insertStub(capture), {
+      source: { type: "mcp", label: "Grok Bot（push）", owner: "  Grok \n Bot  ", userId: "u1" },
+      messageObj: { title: "t", text: "b" },
+      details: [{ channelId: "c1", channelName: "echo", ok: true, message: "推送成功" }],
+      ok: true,
+    })
+    expect(capture.values.sourceType).toBe("mcp")
+    expect(capture.values.sourceOwner).toBe("Grok Bot")
+    expect(capture.values.sourceLabel).toBe("Grok Bot（push）")
+  })
+
+  it("无归属时只写 null，旧来源标签不变", async () => {
+    const capture: { values?: any } = {}
+    await recordPushHistory(insertStub(capture), {
+      source: { type: "endpoint", label: "告警接口", owner: "   ", userId: "u1" },
+      messageObj: { text: "正文" },
+      details: [],
+      ok: true,
+    })
+    expect(capture.values.sourceOwner).toBeNull()
+    expect(capture.values.sourceLabel).toBe("告警接口")
+  })
+
+  it("超过 100 字的备注名截断", async () => {
+    const capture: { values?: any } = {}
+    await recordPushHistory(insertStub(capture), {
+      source: { type: "mcp", owner: "键".repeat(150), userId: "u1" },
+      messageObj: { text: "正文" },
+      details: [],
+      ok: true,
+    })
+    expect(capture.values.sourceOwner).toBe("键".repeat(100))
+  })
+
+  it("备注名为空时按密钥主体脱敏成可辨识标识", async () => {
+    expect(normalizeOwnerName("")).toBe("")
+    expect(mcpOwnerFallback("ck1234567890")).toBe("密钥 ck1234")
+    expect(mcpOwnerFallback(null)).toBe("密钥")
+    expect(maskLegacyMcpKey("opm_ABCDEFGH1234567890")).toBe("密钥 ABCD…7890")
+    expect(maskLegacyMcpKey("opm_ABC")).toBe("密钥 ABC…ABC")
+    expect(maskLegacyMcpKey(null)).toBeNull()
+    const ownerDb = {
+      query: { mcpKeys: { findFirst: async () => null } },
+    } as any
+    const owner = await resolveMcpKeyOwner(ownerDb, {
+      id: "k1",
+      name: "  ",
+      keyValue: "opm_HUNTER2SECRETxyz9",
+    })
+    expect(owner).toBe("密钥 HUNT…xyz9")
+    expect(owner.includes("HUNTER2SECRET9")).toBe(false)
+  })
+
+  it("无备注且读不到密钥原文时用密钥 id 前缀", async () => {
+    const ownerDb = {
+      query: { mcpKeys: { findFirst: async () => null } },
+    } as any
+    const owner = await resolveMcpKeyOwner(ownerDb, { id: "abcdef123456" })
+    expect(owner).toBe("密钥 abcdef")
+  })
+
+  it("有备注名时优先备注名，不读密钥原文", async () => {
+    let read = false
+    const db = {
+      query: {
+        mcpKeys: {
+          findFirst: async () => {
+            read = true
+            return null
+          },
+        },
+      },
+    } as any
+    const owner = await resolveMcpKeyOwner(db, { id: "k1", name: "Grok Bot", keyValue: "opm_x" })
+    expect(owner).toBe("Grok Bot")
+    expect(read).toBe(false)
+  })
+
+  it("归属展示按来源拼前缀，无归属回空串", () => {
+    expect(sourceOwnerText("mcp", "Grok Bot")).toBe("MCP · Grok Bot")
+    expect(sourceOwnerText("mcp", null)).toBe("")
+    expect(sourceOwnerText("mcp", "  ")).toBe("")
+    expect(sourceOwnerText("endpoint", "告警接口")).toBe("告警接口")
+    expect(ownerLabel({ keyName: "Grok Bot" })).toBe("Grok Bot")
+    expect(ownerLabel({ keyName: "" })).toBe("密钥")
+  })
+
+  it("来源筛选仍按 MCP，带归属的记录不会被筛漏", async () => {
+    const rows = [
+      {
+        id: "h3", userId: "u1", sourceType: "mcp", sourceLabel: "Grok Bot（push）", sourceOwner: "Grok Bot",
+        title: "t3", summary: "s3", ok: true, channels: JSON.stringify([]),
+        ip: null, userAgent: null, createdAt: "2026-12-22T11:00:00.000Z",
+      },
+      {
+        id: "h4", userId: "u1", sourceType: "mcp", sourceLabel: "mcp（full）", sourceOwner: null,
+        title: "t4", summary: "s4", ok: true, channels: JSON.stringify([]),
+        ip: null, userAgent: null, createdAt: "2026-12-22T10:00:00.000Z",
+      },
+    ]
+    const db = { query: { pushHistory: { findMany: async () => rows } } } as any
+    const list = await listPushHistory(db, "u1", { sourceType: "mcp" })
+    expect(list.map((r) => r.id)).toEqual(["h3", "h4"])
+    expect(sourceOwnerText(list[0].sourceType, list[0].sourceOwner)).toBe("MCP · Grok Bot")
+    expect(sourceOwnerText(list[1].sourceType, list[1].sourceOwner)).toBe("")
+  })
+})
+
+describe("MCP send_push 记录归属", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok", { status: 200 })))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function mcpDb(capture: { values?: any }) {
+    const channel = {
+      id: "c-echo",
+      name: "echo",
+      type: "webhook",
+      webhook: "http://127.0.0.1:1/echo",
+      config: null,
+      status: "active",
+      userId: "u1",
+    }
+    return {
+      ...insertStub(capture),
+      query: {
+        ...insertStub(capture).query,
+        channels: { findMany: async () => [channel] },
+        users: { findFirst: async () => ({ id: "u1" }) },
+        appSettings: { findFirst: async () => ({ key: "owner_user_id", value: "u1" }) },
+      },
+    } as any
+  }
+
+  it("密钥备注名写进推送历史归属，来源仍为 MCP", async () => {
+    const capture: { values?: any } = {}
+    const db = mcpDb(capture)
+    const ctx = await buildMcpContext(db, "push", { keyId: "k1", keyName: "Grok Bot", owner: "Grok Bot" })
+    expect(ctx).not.toBeNull()
+    const message = { text: "来自 MCP 的推送" }
+    await sendToChannels(db, [{ id: "c-echo", name: "echo", type: "webhook", userId: "u1" }] as any, message, ctx!.source)
+    expect(capture.values.sourceType).toBe("mcp")
+    expect(capture.values.sourceOwner).toBe("Grok Bot")
+    expect(capture.values.sourceLabel).toBe("Grok Bot（push）")
+  })
+
+  it("其他来源不带归属，保持原样", async () => {
+    const capture: { values?: any } = {}
+    const db = mcpDb(capture)
+    await sendToChannels(
+      db,
+      [{ id: "c-echo", name: "echo", type: "webhook", userId: "u1" }] as any,
+      { text: "定时推送" },
+      { type: "schedule", label: "每天提醒", userId: "u1" },
+    )
+    expect(capture.values.sourceType).toBe("schedule")
+    expect(capture.values.sourceOwner).toBeNull()
+    expect(capture.values.sourceLabel).toBe("每天提醒")
   })
 })

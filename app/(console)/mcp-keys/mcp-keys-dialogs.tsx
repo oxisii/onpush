@@ -59,7 +59,7 @@ export function CreateKeyDialog({
         <DialogHeader>
           <DialogTitle>创建 MCP 密钥</DialogTitle>
           <DialogDescription>
-            创建后可在操作菜单里随时复制密钥
+            创建后可随时复制密钥；名称留空时推送历史里按脱敏标识显示
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
@@ -90,7 +90,7 @@ export function CreateKeyDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             取消
           </Button>
-          <Button onClick={onSubmit} disabled={busy || !name.trim()}>
+          <Button onClick={onSubmit} disabled={busy}>
             创建
           </Button>
         </DialogFooter>

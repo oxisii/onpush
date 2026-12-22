@@ -50,13 +50,7 @@ export function registerPushTools(server: McpServer, ctx: McpContext) {
         if (mediaFileName) message.mediaFileName = mediaFileName
         if (mediaSize !== undefined) message.mediaSize = mediaSize
         if (mediaMimeType) message.mediaMimeType = mediaMimeType
-        return ok(await sendToChannels(db, channelRows, message, {
-          type: "mcp",
-          label: ctx.keyName ? ctx.keyName + "（" + ctx.tier + "）" : "mcp（" + ctx.tier + "）",
-          userId: ownerId,
-          ip: ctx.ip,
-          userAgent: ctx.userAgent,
-        }))
+        return ok(await sendToChannels(db, channelRows, message, ctx.source))
       } catch (error) {
         return fail(error instanceof Error ? error.message : "推送失败")
       }
