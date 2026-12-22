@@ -40,6 +40,7 @@ import { useAppTimezone } from "@/components/providers/timezone-provider"
 import { formatWallInput, zonedDateTimeToUtc } from "@/lib/timezone"
 import type { ScheduledPush } from "@/lib/db/schema/schedules"
 import { EmptyPanel } from "@/components/shell/empty-screen"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 
 interface Target {
   id: string
@@ -81,6 +82,7 @@ export function SchedulesManager({
   endpoints: Target[]
 }) {
   const router = useRouter()
+  const feedback = useSaveFeedback()
   const timezone = useAppTimezone()
   const [list, setList] = useState<ScheduledPush[]>(initial)
   const [open, setOpen] = useState(false)
@@ -107,46 +109,56 @@ export function SchedulesManager({
           repeat: form.repeat,
         }),
       })
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as any
-        throw new Error(data.error || "创建失败")
-      }
+      if (!res.ok) throw new Error(await readApiError(res, "创建失败"))
       setOpen(false)
       setForm({ ...emptyForm, fireAt: defaultFireAt(timezone) })
       router.refresh()
       setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
+      feedback.saved("定时推送已创建")
     } catch (e) {
-      setError(e instanceof Error ? e.message : "创建失败")
+      const message = errorText(e, "创建失败")
+      setError(message)
+      feedback.failed("创建失败", message)
     } finally {
       setBusy(false)
     }
   }
 
-  async function cancel(s: ScheduledPush) {
-    await fetch(`/api/schedules/${s.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "cancel" }),
-    })
-    router.refresh()
-    setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
+  async function patch(s: ScheduledPush, action: string, done: string) {
+    try {
+      const res = await fetch(`/api/schedules/${s.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      })
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
+      router.refresh()
+      setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
+      feedback.saved(done)
+    } catch (e) {
+      feedback.failed("保存失败", errorText(e, "请稍后重试"))
+    }
   }
 
-  async function togglePause(s: ScheduledPush) {
-    await fetch(`/api/schedules/${s.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: s.status === "paused" ? "resume" : "pause" }),
-    })
-    router.refresh()
-    setList(await fetch("/api/schedules").then((r) => r.json() as Promise<any>))
+  function cancel(s: ScheduledPush) {
+    return patch(s, "cancel", "已取消")
+  }
+
+  function togglePause(s: ScheduledPush) {
+    return patch(s, s.status === "paused" ? "resume" : "pause", s.status === "paused" ? "已恢复" : "已暂停")
   }
 
   async function remove(s: ScheduledPush) {
     if (!window.confirm("确认删除这条定时推送？")) return
-    await fetch(`/api/schedules/${s.id}`, { method: "DELETE" })
-    router.refresh()
-    setList((prev) => prev.filter((x) => x.id !== s.id))
+    try {
+      const res = await fetch(`/api/schedules/${s.id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
+      router.refresh()
+      setList((prev) => prev.filter((x) => x.id !== s.id))
+      feedback.saved("已删除")
+    } catch (e) {
+      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+    }
   }
 
   return (

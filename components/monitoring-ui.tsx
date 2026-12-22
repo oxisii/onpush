@@ -7,6 +7,7 @@ import { RowTitle } from "@/components/shell/row-title"
 import { TablePanel } from "@/components/shell/table-panel"
 import { SelectContent } from "@/components/ui/select"
 import { useToast } from "@/components/ui/use-toast"
+import { errorText } from "@/components/shell/save-toast"
 import { Label } from "@/components/ui/label"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAppTimezone } from "@/components/providers/timezone-provider"
@@ -111,8 +112,12 @@ export function useMonitoringAction() {
     setPending(true)
     try {
       await action()
-    } catch {
-      toast({ title: failure, variant: "destructive" })
+    } catch (error) {
+      toast({
+        title: failure,
+        description: errorText(error, "请稍后重试"),
+        variant: "destructive",
+      })
     } finally {
       setPending(false)
     }

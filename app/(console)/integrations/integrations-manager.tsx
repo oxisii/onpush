@@ -37,6 +37,7 @@ import { RowStatusDot } from "@/components/shell/row-status-dot"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
 import type { Integration } from "@/lib/db/schema/integrations"
 import { EmptyPanel } from "@/components/shell/empty-screen"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 
 interface Target {
   id: string
@@ -72,6 +73,7 @@ export function IntegrationsManager({
   endpoints: Target[]
 }) {
   const router = useRouter()
+  const feedback = useSaveFeedback()
   const [list, setList] = useState<Integration[]>(initial)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Integration | null>(null)
@@ -128,46 +130,56 @@ export function IntegrationsManager({
           body: JSON.stringify(body),
         },
       )
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as any
-        throw new Error(data.error || "保存失败")
-      }
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
       setOpen(false)
       router.refresh()
       setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
+      feedback.saved(editing ? "集成已保存" : "集成已创建")
     } catch (e) {
-      setError(e instanceof Error ? e.message : "保存失败")
+      const message = errorText(e, "保存失败")
+      setError(message)
+      feedback.failed("保存失败", message)
     } finally {
       setBusy(false)
     }
   }
 
-  async function rotate(i: Integration) {
-    if (!window.confirm("轮换密钥后需要同步更新第三方平台的 webhook 密钥，确认轮换？")) return
-    await fetch(`/api/integrations/${i.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rotateSecret: true }),
-    })
-    router.refresh()
-    setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
+  async function patch(i: Integration, body: Record<string, unknown>, done: string) {
+    try {
+      const res = await fetch(`/api/integrations/${i.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
+      router.refresh()
+      setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
+      feedback.saved(done)
+    } catch (e) {
+      feedback.failed("保存失败", errorText(e, "请稍后重试"))
+    }
   }
 
-  async function togglePause(i: Integration) {
-    await fetch(`/api/integrations/${i.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: !i.isActive }),
-    })
-    router.refresh()
-    setList(await fetch("/api/integrations").then((r) => r.json() as Promise<any>))
+  function rotate(i: Integration) {
+    if (!window.confirm("轮换密钥后需要同步更新第三方平台的 webhook 密钥，确认轮换？")) return
+    return patch(i, { rotateSecret: true }, "密钥已轮换")
+  }
+
+  function togglePause(i: Integration) {
+    return patch(i, { isActive: !i.isActive }, i.isActive ? "已暂停" : "已恢复")
   }
 
   async function remove(i: Integration) {
     if (!window.confirm(`确认删除集成「${i.name}」？`)) return
-    await fetch(`/api/integrations/${i.id}`, { method: "DELETE" })
-    router.refresh()
-    setList((prev) => prev.filter((x) => x.id !== i.id))
+    try {
+      const res = await fetch(`/api/integrations/${i.id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
+      router.refresh()
+      setList((prev) => prev.filter((x) => x.id !== i.id))
+      feedback.saved("集成已删除")
+    } catch (e) {
+      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+    }
   }
 
   return (
