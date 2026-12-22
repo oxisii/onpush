@@ -16,6 +16,7 @@ const LAST_PUSH_SCAN_LIMIT = 300
 export interface PushSourceMeta {
   type: PushSourceType
   label?: string
+  owner?: string | null
   userId?: string
   ip?: string | null
   userAgent?: string | null
@@ -58,6 +59,55 @@ function bodyLines(messageObj: Record<string, any>): string[] {
   return []
 }
 
+const OWNER_FALLBACK_NAME = "密钥"
+
+export function mcpOwnerFallback(keyId: string | null | undefined): string {
+  if (!keyId) return OWNER_FALLBACK_NAME
+  return `${OWNER_FALLBACK_NAME} ${keyId.slice(0, 6)}`
+}
+
+export function normalizeOwnerName(name: string | null | undefined): string {
+  return typeof name === "string" ? collapseText(name).slice(0, 100) : ""
+}
+
+export function mcpOwnerFallbackLabel(): string {
+  return OWNER_FALLBACK_NAME
+}
+
+export function maskLegacyMcpKey(keyValue: string | null | undefined): string | null {
+  const raw = typeof keyValue === "string" ? keyValue.trim() : ""
+  if (!raw) return null
+  const body = raw.startsWith("opm_") ? raw.slice(4) : raw
+  const tail = body.slice(-4)
+  return `${OWNER_FALLBACK_NAME} ${body.slice(0, 4)}…${tail}`
+}
+
+export function sourceOwnerText(sourceType: PushSourceType, owner: string | null | undefined): string {
+  const name = normalizeOwnerName(owner)
+  if (!name) return ""
+  return sourceType === "mcp" ? `MCP · ${name}` : name
+}
+
+export function ownerLabel(run: { keyName?: string | null }): string {
+  return normalizeOwnerName(run.keyName) || OWNER_FALLBACK_NAME
+}
+
+export async function resolveMcpKeyOwner(
+  db: PushDb,
+  key: { id: string; name?: string | null; keyValue?: string | null },
+): Promise<string> {
+  const name = normalizeOwnerName(key.name)
+  if (name) return name
+  try {
+    const row = await db.query.mcpKeys.findFirst({ columns: { keyValue: true } })
+    const masked = maskLegacyMcpKey(row?.keyValue ?? key.keyValue)
+    if (masked) return normalizeOwnerName(masked) || OWNER_FALLBACK_NAME
+  } catch (error) {
+    console.warn("[push-history] read key label failed", error)
+  }
+  return mcpOwnerFallback(key.id)
+}
+
 export function extractPushContent(messageObj: Record<string, any>): {
   title: string | null
   summary: string
@@ -95,6 +145,7 @@ export async function recordPushHistory(
       userId: source.userId,
       sourceType: source.type,
       sourceLabel: source.label ?? source.type,
+      sourceOwner: normalizeOwnerName(source.owner) || null,
       eventType: params.eventType ?? null,
       title,
       summary,

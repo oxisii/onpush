@@ -43,6 +43,7 @@ import {
   PUSH_SOURCE_TYPES,
   type PushSourceType,
 } from "@/lib/db/schema/push-history"
+import { sourceOwnerText } from "@/lib/push-history"
 
 const SOURCE_LABELS: Record<PushSourceType, string> = {
   endpoint: "接口",
@@ -70,6 +71,7 @@ interface HistoryRow {
   createdAt: string
   sourceType: PushSourceType
   sourceLabel: string
+  sourceOwner: string | null
   title: string | null
   summary: string
   ok: boolean
@@ -205,7 +207,9 @@ export function PushHistoryManager({
                   <span className="kumo-badge kumo-badge-neutral">
                     {SOURCE_LABELS[row.sourceType] ?? row.sourceType}
                   </span>
-                  <span className="truncate text-sm">{row.sourceLabel}</span>
+                  <span className="truncate text-sm">
+                    {sourceOwnerText(row.sourceType, row.sourceOwner) || row.sourceLabel}
+                  </span>
                 </div>
               </TableCell>
               <TableCell>
@@ -228,7 +232,8 @@ export function PushHistoryManager({
                     {SOURCE_LABELS[row.sourceType] ?? row.sourceType}
                   </span>
                   <span className="min-w-0 basis-full truncate">
-                    {row.sourceLabel} · {row.channels.map((c) => c.channelName).join("、") || "—"}
+                    {sourceOwnerText(row.sourceType, row.sourceOwner) || row.sourceLabel} ·{" "}
+                    {row.channels.map((c) => c.channelName).join("、") || "—"}
                   </span>
                 </RowMeta>
               </TableCell>
@@ -263,7 +268,9 @@ export function PushHistoryManager({
                   {selected.title || selected.summary || "推送详情"}
                 </DialogTitle>
                 <DialogDescription>
-                  {formatDate(selected.createdAt)} · {SOURCE_LABELS[selected.sourceType] ?? selected.sourceType} · {selected.sourceLabel}
+                  {formatDate(selected.createdAt)} ·{" "}
+                  {sourceOwnerText(selected.sourceType, selected.sourceOwner) ||
+                    `${SOURCE_LABELS[selected.sourceType] ?? selected.sourceType} · ${selected.sourceLabel}`}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-sm">

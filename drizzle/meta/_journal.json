@@ -204,6 +204,13 @@
       "when": 1797235777422,
       "tag": "0028_following_check_interval",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1797937557234,
+      "tag": "0029_modern_electro",
+      "breakpoints": true
     }
   ]
 }

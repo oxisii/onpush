@@ -4,11 +4,12 @@ import { getDb } from "@/lib/db"
 import { requireOwner, zodErrorResponse } from "@/lib/api-auth"
 import { mcpKeys, MCP_KEY_TIERS, type McpKeyTier } from "@/lib/db/schema/mcp-keys"
 import { createMcpKey } from "@/lib/mcp/keys"
+import { mcpOwnerFallbackLabel, normalizeOwnerName } from "@/lib/push-history"
 import { NO_STORE_HEADERS } from "@/lib/no-store"
 import { z } from "zod"
 
 const createSchema = z.object({
-  name: z.string().min(1, "名称不能为空").max(100),
+  name: z.string().max(100).default(""),
   tier: z.enum(MCP_KEY_TIERS).default("push"),
 })
 
@@ -37,7 +38,11 @@ export async function POST(request: Request) {
   try {
     const parsed = createSchema.parse(await request.json())
     const db = getDb()
-    const { rawKey, record } = await createMcpKey(db, parsed.name, parsed.tier as McpKeyTier)
+    const { rawKey, record } = await createMcpKey(
+      db,
+      normalizeOwnerName(parsed.name) || mcpOwnerFallbackLabel(),
+      parsed.tier as McpKeyTier,
+    )
     return NextResponse.json(
       {
         id: record.id,
