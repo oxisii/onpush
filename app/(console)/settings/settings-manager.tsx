@@ -42,7 +42,18 @@ const CHANNEL_KEEPALIVE_TASK_KEYS: ScheduledTaskKey[] = ["weixin_poll", "cmcc_po
 const SYSTEM_TASK_KEYS = SCHEDULED_TASKS.map((t) => t.key).filter(
   (key) => !CHANNEL_KEEPALIVE_TASK_KEYS.includes(key),
 )
-const TASK_LABELS = new Map(SCHEDULED_TASKS.map((t) => [t.key, t.label]))
+const TASK_LABELS: Record<ScheduledTaskKey, string> = {
+  following: "追踪检查",
+  monitor: "监控检查",
+  heartbeat: "心跳扫描",
+  scheduled_push: "定时推送",
+  history_cleanup: "历史清理",
+  digest_delivery: "日报与暂存",
+  weekly_report: "周报投递",
+  weixin_poll: "微信轮询",
+  cmcc_poll: "CMCC 短连",
+  qq_poll: "QQ 短连",
+}
 
 export function SettingsManager({
   initialRetentionDays,
@@ -232,7 +243,11 @@ export function SettingsManager({
             <span className="text-sm text-muted-foreground">天</span>
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="AI 识别">
+        <SettingsSection
+          title="AI 识别"
+          className="lg:flex lg:flex-col lg:self-stretch"
+          contentClassName="lg:flex lg:flex-1 lg:flex-col"
+        >
           <SettingsRow
             label="识别自然语言指令"
             htmlFor="ai-command"
@@ -294,7 +309,8 @@ export function SettingsManager({
                 <p>只影响意图识别，不会放宽指令范围，最多 {MAX_AI_CUSTOM_PROMPT} 字</p>
               </>
             }
-            className="items-start"
+            className="items-start lg:flex-1"
+            controlClassName="flex-col flex-nowrap items-stretch lg:self-stretch"
           >
             <Textarea
               id="ai-prompt"
@@ -302,15 +318,14 @@ export function SettingsManager({
               onChange={(e) => setAiPrompt(e.target.value)}
               maxLength={MAX_AI_CUSTOM_PROMPT}
               placeholder="例：我说「蓝点网」指监控里的蓝点网可用性；「别吵我」按半小时静默"
-              className="min-w-0 flex-1"
-              rows={3}
+              className="h-36 min-h-24 min-w-0 resize-none overflow-y-auto lg:h-0 lg:flex-1"
             />
-            <span className="text-xs text-muted-foreground">
+            <span className="self-end text-xs text-muted-foreground">
               {aiPrompt.length}/{MAX_AI_CUSTOM_PROMPT}
             </span>
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="报告">
+        <SettingsSection title="报告" className="lg:self-stretch">
           <Tabs defaultValue="daily">
             <TabsList className="w-full">
               <TabsTrigger value="daily" className="flex-1">
@@ -432,16 +447,17 @@ export function SettingsManager({
           </Tabs>
         </SettingsSection>
         <SettingsSection
-          title="任务频率"
+          title="执行频率"
           className="lg:col-span-2"
+          columns={2}
           hint={
             <>
-              <p>系统每 {tickIntervalMinutes} 分钟触发一次，间隔低于该值按该值执行</p>
-              <p>改触发频率要改仓库机密 CRON_INTERVAL_MINUTES 并重新部署</p>
+              <p>系统每 {tickIntervalMinutes} 分钟触发一次，任务间隔至少为 {tickIntervalMinutes} 分钟</p>
+              <p>修改触发频率需更新 CRON_INTERVAL_MINUTES 并重新部署</p>
             </>
           }
         >
-          <SettingsGroup title="系统任务">
+          <SettingsGroup title="系统">
             {SYSTEM_TASK_KEYS.map((key) => renderTaskInterval(key))}
           </SettingsGroup>
           <SettingsGroup title="通道保活">
@@ -455,7 +471,7 @@ export function SettingsManager({
   function renderTaskInterval(key: ScheduledTaskKey) {
     const id = `task-interval-${key}`
     return (
-      <SettingsField key={key} label={TASK_LABELS.get(key) ?? key} htmlFor={id}>
+      <SettingsField key={key} label={TASK_LABELS[key]} htmlFor={id}>
         <Select
           value={String(intervals[key])}
           onValueChange={(v) =>

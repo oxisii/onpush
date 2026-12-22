@@ -20,12 +20,14 @@ export function SettingsSection({
   children,
   className,
   columns = 1,
+  contentClassName,
 }: {
   title: string
   hint?: React.ReactNode
   children: React.ReactNode
   className?: string
   columns?: 1 | 2 | 3
+  contentClassName?: string
 }) {
   return (
     <section className={cn("kumo-panel min-w-0 p-4 sm:p-5", className)}>
@@ -41,6 +43,7 @@ export function SettingsSection({
             : columns === 3
               ? "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
               : "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2",
+          contentClassName,
         )}
       >
         {children}
@@ -66,7 +69,7 @@ export function SettingsGroup({
         <h3 className="kumo-title-group min-w-0 truncate">{title}</h3>
         {hint ? <InfoHint>{hint}</InfoHint> : null}
       </div>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-2">
         {children}
       </div>
     </div>
@@ -79,12 +82,14 @@ export function SettingsRow({
   htmlFor,
   children,
   className,
+  controlClassName,
 }: {
   label: string
   hint?: React.ReactNode
   htmlFor?: string
   children: React.ReactNode
   className?: string
+  controlClassName?: string
 }) {
   return (
     <div
@@ -99,7 +104,7 @@ export function SettingsRow({
         </Label>
         {hint ? <InfoHint>{hint}</InfoHint> : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
+      <div className={cn("flex min-w-0 flex-wrap items-center gap-2", controlClassName)}>{children}</div>
     </div>
   )
 }
