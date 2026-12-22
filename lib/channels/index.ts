@@ -64,7 +64,6 @@ export const CHANNEL_TEMPLATES = Object.entries(channels).reduce(
   {} as Record<ChannelType, any[]>
 )
 
-// 渠道 Markdown 能力：支持类原样发送，不支持类发送前剥掉 Markdown 标记
 export const CHANNEL_MARKDOWN_SUPPORT: Record<ChannelType, boolean> = {
   [CHANNEL_TYPES.DINGTALK]: true,
   [CHANNEL_TYPES.WECOM]: true,
@@ -98,13 +97,12 @@ function stripMarkdownValue(value: any): any {
   return value
 }
 
-/** 不支持 Markdown 的渠道纯文本降级：只处理正文/标题类字段，其余结构与类型标记不动 */
 export function degradeMessageForChannel(type: ChannelType, message: any): any {
   if (channelSupportsMarkdown(type)) return message
   if (message === null || typeof message !== "object" || Array.isArray(message)) {
     return typeof message === "string" ? stripMarkdown(message) : message
   }
-  const out: Record<string, any> = { ...message }
+  const out: Record<string, any> = JSON.parse(JSON.stringify(message))
   if (typeof out.title === "string") out.title = stripMarkdown(out.title)
   if (typeof out.subtitle === "string") out.subtitle = stripMarkdown(out.subtitle)
   for (const field of MARKDOWN_TEXT_FIELDS) {
