@@ -9,6 +9,7 @@ import {
 } from "@/components/shell/page-toolbar"
 import { SearchInput } from "@/components/search-input"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 import { stripPlatformSuffix } from "@/lib/following/name"
 import { filterFollowingsByName } from "@/lib/following/search"
 import type { FollowingWithChannels } from "@/lib/db/schema/followings"
@@ -35,6 +36,7 @@ export function FollowingManager({
   initialRsshub: RsshubStatus
 }) {
   const router = useRouter()
+  const feedback = useSaveFeedback()
   const [list, setList] = useState<FollowingWithChannels[]>(initialFollowings)
   const [dialog, setDialog] = useState<FollowingDialogState>({ kind: "closed" })
   const [searchQuery, setSearchQuery] = useState("")
@@ -50,8 +52,12 @@ export function FollowingManager({
       const data = (await res.json().catch(() => ({}))) as any
       if (!res.ok) throw new Error(data.error || data.message || "测试失败")
       setRsshubMsg(data.ok ? "连接成功" : data.message || "连接失败")
+      if (data.ok) feedback.saved("RSSHub 可用", "连接成功")
+      else feedback.failed("RSSHub 不可用", data.message || "连接失败")
     } catch (e) {
-      setRsshubMsg(e instanceof Error ? e.message : "测试失败")
+      const message = errorText(e, "测试失败")
+      setRsshubMsg(message)
+      feedback.failed("RSSHub 不可用", message)
     } finally {
       setRsshubBusy(false)
     }
@@ -65,32 +71,50 @@ export function FollowingManager({
 
   async function remove(f: FollowingWithChannels) {
     if (!window.confirm(`确认删除追踪「${stripPlatformSuffix(f.name)}」？`)) return
-    await fetch(`/api/followings/${f.id}`, { method: "DELETE" })
-    router.refresh()
-    setList((prev) => prev.filter((x) => x.id !== f.id))
+    try {
+      const res = await fetch(`/api/followings/${f.id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
+      router.refresh()
+      setList((prev) => prev.filter((x) => x.id !== f.id))
+      feedback.saved("追踪已删除")
+    } catch (e) {
+      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+    }
   }
 
   async function runNow(f: FollowingWithChannels) {
-    await fetch(`/api/followings/${f.id}/run`, { method: "POST" })
-    await refresh()
+    try {
+      const res = await fetch(`/api/followings/${f.id}/run`, { method: "POST" })
+      if (!res.ok) throw new Error(await readApiError(res, "检查失败"))
+      await refresh()
+      feedback.saved("检查完成")
+    } catch (e) {
+      feedback.failed("检查失败", errorText(e, "请稍后重试"))
+    }
   }
 
-  async function toggleNotify(f: FollowingWithChannels) {
-    await fetch(`/api/followings/${f.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notify: !f.notify }),
-    })
-    await refresh()
+  async function patchFollowing(f: FollowingWithChannels, body: Record<string, unknown>, done: string) {
+    try {
+      const res = await fetch(`/api/followings/${f.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
+      await refresh()
+      feedback.saved(done)
+    } catch (e) {
+      feedback.failed("保存失败", errorText(e, "请稍后重试"))
+    }
   }
 
-  async function togglePause(f: FollowingWithChannels) {
-    await fetch(`/api/followings/${f.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(f.status === "active" ? { pause: true } : { resume: true }),
-    })
-    await refresh()
+  function toggleNotify(f: FollowingWithChannels) {
+    return patchFollowing(f, { notify: !f.notify }, f.notify ? "通知已关闭" : "通知已开启")
+  }
+
+  function togglePause(f: FollowingWithChannels) {
+    const paused = f.status === "active"
+    return patchFollowing(f, paused ? { pause: true } : { resume: true }, paused ? "已暂停" : "已恢复")
   }
 
   const filteredList = filterFollowingsByName(list, searchQuery)

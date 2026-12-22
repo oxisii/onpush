@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { useToast } from "@/components/ui/use-toast"
 import {
   Toast,
@@ -10,26 +11,30 @@ import {
   ToastViewport,
 } from "@/components/ui/toast"
 
-export function Toaster() {
+function Toaster() {
   const { toasts } = useToast()
 
   return (
-    <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
-        return (
-          <Toast key={id} {...props}>
-            <div className="grid gap-1">
-              {title && <ToastTitle>{title}</ToastTitle>}
-              {description && (
-                <ToastDescription>{description}</ToastDescription>
-              )}
-            </div>
-            {action}
-            <ToastClose />
-          </Toast>
-        )
-      })}
+    <ToastProvider swipeDirection="right">
+      {toasts.map(({ id, title, description, action, variant, ...props }) => (
+        <Toast key={id} variant={variant} {...props} data-toast-id={id}>
+          <div className="grid min-w-0 gap-0.5">
+            {title ? <ToastTitle>{title}</ToastTitle> : null}
+            {description ? <ToastDescription className="break-words">{description}</ToastDescription> : null}
+          </div>
+          {action}
+          <ToastClose />
+        </Toast>
+      ))}
       <ToastViewport />
     </ToastProvider>
   )
+}
+
+export function ToastHost() {
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => setReady(true), [])
+
+  return ready ? <Toaster /> : null
 }

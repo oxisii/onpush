@@ -44,6 +44,7 @@ import {
   type PushSourceType,
 } from "@/lib/db/schema/push-history"
 import { sourceOwnerText } from "@/lib/push-history"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 
 const SOURCE_LABELS: Record<PushSourceType, string> = {
   endpoint: "接口",
@@ -85,6 +86,7 @@ export function PushHistoryManager({
 }: {
   channels: { id: string; name: string }[]
 }) {
+  const feedback = useSaveFeedback()
   const [rows, setRows] = useState<HistoryRow[]>([])
   const [loading, setLoading] = useState(true)
   const [sourceType, setSourceType] = useState<string>("all")
@@ -116,11 +118,13 @@ export function PushHistoryManager({
     setClearing(true)
     try {
       const res = await fetch("/api/push-history", { method: "DELETE" })
-      if (res.ok) {
-        setClearOpen(false)
-        setSelected(null)
-        await load()
-      }
+      if (!res.ok) throw new Error(await readApiError(res, "清空失败"))
+      setClearOpen(false)
+      setSelected(null)
+      await load()
+      feedback.saved("历史已清空")
+    } catch (e) {
+      feedback.failed("清空失败", errorText(e, "请稍后重试"))
     } finally {
       setClearing(false)
     }

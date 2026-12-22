@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { PageToolbar, ToolbarButton } from "@/components/shell/page-toolbar"
-import { useToast } from "@/components/ui/use-toast"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 import { McpKeysTable } from "./mcp-keys-table"
 import {
   BindCodeDialog,
@@ -48,7 +48,7 @@ export function McpKeysManager({
   const [tierValue, setTierValue] = useState("push")
   const [resetBusy, setResetBusy] = useState(false)
   const [keyCache, setKeyCache] = useState<Record<string, string>>({})
-  const { toast } = useToast()
+  const feedback = useSaveFeedback()
 
   async function refresh() {
     const res = await fetch("/api/mcp-keys")
@@ -70,24 +70,35 @@ export function McpKeysManager({
       setName("")
       setTier("push")
       await refresh()
+      feedback.saved("密钥已创建")
     } catch (e) {
-      setError(e instanceof Error ? e.message : "创建失败")
+      const message = errorText(e, "创建失败")
+      setError(message)
+      feedback.failed("创建失败", message)
     } finally {
       setBusy(false)
     }
   }
 
   async function toggle(item: McpKeyItem) {
-    await patch(item, { enabled: !item.enabled })
+    await patch(item, { enabled: !item.enabled }, item.enabled ? "密钥已停用" : "密钥已启用")
   }
 
-  async function patch(item: McpKeyItem, body: Record<string, unknown>) {
-    await fetch(`/api/mcp-keys/${item.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-    await refresh()
+  async function patch(item: McpKeyItem, body: Record<string, unknown>, done: string): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/mcp-keys/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
+      await refresh()
+      feedback.saved(done)
+      return true
+    } catch (e) {
+      feedback.failed("保存失败", errorText(e, "请稍后重试"))
+      return false
+    }
   }
 
   async function fetchKey(item: McpKeyItem): Promise<string> {
@@ -108,12 +119,9 @@ export function McpKeysManager({
       const cached = keyCache[item.id]
       const key = cached ?? (await fetchKey(item))
       await navigator.clipboard.writeText(key)
-      toast({ description: "密钥已复制" })
+      feedback.saved("密钥已复制")
     } catch (e) {
-      toast({
-        variant: "destructive",
-        description: e instanceof Error ? e.message : "复制失败",
-      })
+      feedback.failed("复制失败", errorText(e, "请稍后重试"))
     }
   }
 
@@ -123,7 +131,7 @@ export function McpKeysManager({
       const res = await fetch(`/api/mcp-keys/${item.id}/regenerate`, { method: "POST" })
       const data = (await res.json()) as { key?: string; error?: string }
       if (!res.ok || !data.key) {
-        toast({ variant: "destructive", description: data.error || "重置密钥失败" })
+        feedback.failed("重置密钥失败", data.error || "请稍后重试")
         return null
       }
       setKeyCache((cache) => {
@@ -140,8 +148,14 @@ export function McpKeysManager({
 
   async function remove(item: McpKeyItem) {
     if (!window.confirm(`确认删除密钥「${item.name}」？删除后立即失效`)) return
-    await fetch(`/api/mcp-keys/${item.id}`, { method: "DELETE" })
-    await refresh()
+    try {
+      const res = await fetch(`/api/mcp-keys/${item.id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
+      await refresh()
+      feedback.saved("密钥已删除")
+    } catch (e) {
+      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+    }
   }
 
   async function bindCode(item: McpKeyItem) {
@@ -153,31 +167,27 @@ export function McpKeysManager({
       }
       setDialog({ kind: "bindcode", code: data.code, expiresAt: data.expiresAt })
     } catch (e) {
-      toast({
-        variant: "destructive",
-        description: e instanceof Error ? e.message : "生成绑定码失败",
-      })
+      feedback.failed("生成绑定码失败", errorText(e, "请稍后重试"))
     }
   }
 
   async function confirmRename() {
     if (dialog.kind !== "rename") return
-    await patch(dialog.item, { name: renameValue.trim() })
-    setDialog({ kind: "closed" })
-    toast({ description: "备注已更新" })
+    const ok = await patch(dialog.item, { name: renameValue.trim() }, "备注已更新")
+    if (ok) setDialog({ kind: "closed" })
   }
 
   async function confirmTier() {
     if (dialog.kind !== "tier") return
-    await patch(dialog.item, { tier: tierValue })
-    setDialog({ kind: "closed" })
+    const ok = await patch(dialog.item, { tier: tierValue }, "档位已更新")
+    if (ok) setDialog({ kind: "closed" })
   }
 
   async function confirmReset() {
     if (dialog.kind !== "reset") return
     const key = await resetKey(dialog.item)
     if (key) {
-      toast({ description: "密钥已重置" })
+      feedback.saved("密钥已重置")
       setDialog({ kind: "reveal", rawKey: key })
     }
   }

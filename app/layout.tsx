@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Inter, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
-import { Toaster } from "@/components/ui/toaster";
+import { ToastHost } from "@/components/ui/toaster";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { ThemeSync } from "@/components/shell/theme-mode";
 import { cn } from "@/lib/utils";
@@ -61,7 +61,7 @@ export default async function RootLayout({
         <AuthProvider>
           <ThemeSync />
           {children}
-          <Toaster />
+          <ToastHost />
         </AuthProvider>
       </body>
     </html>

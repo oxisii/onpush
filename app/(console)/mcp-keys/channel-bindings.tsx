@@ -13,7 +13,7 @@ import {
 import { TablePanel } from "@/components/shell/table-panel"
 import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
-import { useToast } from "@/components/ui/use-toast"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
 import { formatDate } from "@/lib/utils"
 
 export interface ChannelBindingItem {
@@ -32,20 +32,17 @@ export interface ChannelBindingItem {
 export function ChannelBindings({ initial }: { initial: ChannelBindingItem[] }) {
   const [list, setList] = useState<ChannelBindingItem[]>(initial)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const { toast } = useToast()
+  const feedback = useSaveFeedback()
 
   async function revoke(item: ChannelBindingItem) {
     setBusyId(item.id)
     try {
       const res = await fetch(`/api/mcp-keys/bindings/${item.id}`, { method: "DELETE" })
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null
-        throw new Error(data?.error || "撤销失败")
-      }
+      if (!res.ok) throw new Error(await readApiError(res, "撤销失败"))
       setList((prev) => prev.filter((b) => b.id !== item.id))
-      toast({ title: "已撤销绑定" })
+      feedback.saved("已撤销绑定")
     } catch (e) {
-      toast({ title: e instanceof Error ? e.message : "撤销失败", variant: "destructive" })
+      feedback.failed("撤销失败", errorText(e, "请稍后重试"))
     } finally {
       setBusyId(null)
     }

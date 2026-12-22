@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -10,9 +10,15 @@ import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useToast } from "@/components/ui/use-toast"
 import { PageHeader } from "@/components/shell/page-header"
-import { SettingsField, SettingsGrid, SettingsRow, SettingsSection } from "@/components/shell/settings-section"
+import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
+import {
+  SettingsField,
+  SettingsGrid,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/shell/settings-section"
 import {
   formatIntervalMinutes,
   SCHEDULED_TASKS,
@@ -33,6 +39,10 @@ import { MAX_AI_CUSTOM_PROMPT } from "@/lib/commands/store"
 const CUSTOM_MODEL_VALUE = "custom"
 
 const CHANNEL_KEEPALIVE_TASK_KEYS: ScheduledTaskKey[] = ["weixin_poll", "cmcc_poll", "qq_poll"]
+const SYSTEM_TASK_KEYS = SCHEDULED_TASKS.map((t) => t.key).filter(
+  (key) => !CHANNEL_KEEPALIVE_TASK_KEYS.includes(key),
+)
+const TASK_LABELS = new Map(SCHEDULED_TASKS.map((t) => [t.key, t.label]))
 
 export function SettingsManager({
   initialRetentionDays,
@@ -58,7 +68,7 @@ export function SettingsManager({
   initialTimezone: string
 }) {
   const router = useRouter()
-  const { toast } = useToast()
+  const feedback = useSaveFeedback()
   const [days, setDays] = useState(String(initialRetentionDays))
   const [intervals, setIntervals] = useState<TaskIntervals>(initialTaskIntervals)
   const [daily, setDaily] = useState<DailyReportConfig>(initialDailyReport)
@@ -72,7 +82,6 @@ export function SettingsManager({
   const [testingModel, setTestingModel] = useState(false)
   const [timezone, setTimezone] = useState(initialTimezone)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState("")
   const options = taskIntervalOptions(tickIntervalMinutes)
   const zoneOptions = timezoneChoices()
 
@@ -89,11 +98,10 @@ export function SettingsManager({
   async function testModel() {
     const model = aiModel.trim()
     if (!model) {
-      setMessage("请先填写模型名")
+      feedback.failed("模型不可用", "请先填写模型名")
       return
     }
     setTestingModel(true)
-    setMessage("")
     try {
       const res = await fetch("/api/settings/ai-model-test", {
         method: "POST",
@@ -102,17 +110,10 @@ export function SettingsManager({
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string }
       const ok = res.ok && data.ok === true
-      toast({
-        title: ok ? "模型可用" : "模型不可用",
-        description: ok ? `${model} 试连成功` : data.message || `${model} 试连失败`,
-        variant: ok ? undefined : "destructive",
-      })
+      if (ok) feedback.saved("模型可用", `${model} 试连成功`)
+      else feedback.failed("模型不可用", data.message || `${model} 试连失败`)
     } catch (error) {
-      toast({
-        title: "模型不可用",
-        description: error instanceof Error ? error.message : "试连失败",
-        variant: "destructive",
-      })
+      feedback.failed("模型不可用", errorText(error, "试连失败"))
     } finally {
       setTestingModel(false)
     }
@@ -134,7 +135,6 @@ export function SettingsManager({
 
   async function save() {
     setBusy(true)
-    setMessage("")
     try {
       const value = Number.parseInt(days, 10)
       if (!Number.isFinite(value) || value < 1) throw new Error("保留天数至少 1 天")
@@ -169,15 +169,12 @@ export function SettingsManager({
           },
         }),
       })
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as any
-        throw new Error(data.error || "保存失败")
-      }
+      if (!res.ok) throw new Error(await readApiError(res, "保存失败"))
       setActiveTimezone(timezone)
       router.refresh()
-      setMessage("已保存")
+      feedback.saved("设置已保存")
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "保存失败")
+      feedback.failed("保存失败", errorText(error, "请稍后重试"))
     } finally {
       setBusy(false)
     }
@@ -189,7 +186,7 @@ export function SettingsManager({
         title="系统设置"
         actions={
           <Button size="sm" disabled={busy} onClick={save}>
-            保存
+            {busy ? "保存中…" : "保存"}
           </Button>
         }
       />
@@ -198,7 +195,10 @@ export function SettingsManager({
           <SettingsRow
             label="时区"
             hint={
-              <p>全站时间显示与每日/每周时刻按此时区解释，跨夏令时按 IANA 规则换算，数据存储与系统运行保持 UTC，修改时区不影响已有数据</p>
+              <>
+                <p>影响全站时间显示和每日、每周时刻，跨夏令时按 IANA 规则换算</p>
+                <p>存储与任务运行保持 UTC，修改时区不影响已有数据</p>
+              </>
             }
           >
             <Select value={timezone} onValueChange={setTimezone}>
@@ -253,7 +253,7 @@ export function SettingsManager({
             label="识别模型"
             hint={
               <>
-                <p>预设里选，或选「自定义」手填 Workers AI 模型名，保存后立即生效</p>
+                <p>从预设里选，或选「自定义」手填 Workers AI 模型名，保存后生效</p>
                 <p>所选模型调用失败会自动回落默认模型重试一次</p>
               </>
             }
@@ -434,46 +434,47 @@ export function SettingsManager({
         <SettingsSection
           title="任务频率"
           className="lg:col-span-2"
-          columns={3}
           hint={
             <>
-              <p>系统每 {tickIntervalMinutes} 分钟触发一次，任务间隔下限 {tickIntervalMinutes} 分钟</p>
-              <p>修改触发频率需调整仓库机密 CRON_INTERVAL_MINUTES 并重新部署</p>
+              <p>系统每 {tickIntervalMinutes} 分钟触发一次，间隔低于该值按该值执行</p>
+              <p>改触发频率要改仓库机密 CRON_INTERVAL_MINUTES 并重新部署</p>
             </>
           }
         >
-          {SCHEDULED_TASKS.map((t, i) => (
-            <Fragment key={t.key}>
-              {i === 0 || t.key === CHANNEL_KEEPALIVE_TASK_KEYS[0] ? (
-                <h3 className="kumo-title-group col-span-full">
-                  {CHANNEL_KEEPALIVE_TASK_KEYS.includes(t.key) ? "通道保活" : "系统任务"}
-                </h3>
-              ) : null}
-              <SettingsField label={t.label}>
-                <Select
-                  value={String(intervals[t.key])}
-                  onValueChange={(v) =>
-                    setIntervals((prev) => ({ ...prev, [t.key]: Number.parseInt(v, 10) } as TaskIntervals))
-                  }
-                >
-                  <SelectTrigger className="h-9 w-full sm:w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {options.map((m) => (
-                      <SelectItem key={m} value={String(m)}>
-                        {formatIntervalMinutes(m)}
-                        {m === tickIntervalMinutes ? "（下限）" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </SettingsField>
-            </Fragment>
-          ))}
+          <SettingsGroup title="系统任务">
+            {SYSTEM_TASK_KEYS.map((key) => renderTaskInterval(key))}
+          </SettingsGroup>
+          <SettingsGroup title="通道保活">
+            {CHANNEL_KEEPALIVE_TASK_KEYS.map((key) => renderTaskInterval(key))}
+          </SettingsGroup>
         </SettingsSection>
       </SettingsGrid>
-      {message ? <p className="kumo-meta mt-3">{message}</p> : null}
     </div>
   )
+
+  function renderTaskInterval(key: ScheduledTaskKey) {
+    const id = `task-interval-${key}`
+    return (
+      <SettingsField key={key} label={TASK_LABELS.get(key) ?? key} htmlFor={id}>
+        <Select
+          value={String(intervals[key])}
+          onValueChange={(v) =>
+            setIntervals((prev) => ({ ...prev, [key]: Number.parseInt(v, 10) } as TaskIntervals))
+          }
+        >
+          <SelectTrigger id={id} className="h-9 w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((m) => (
+              <SelectItem key={m} value={String(m)}>
+                {formatIntervalMinutes(m)}
+                {m === tickIntervalMinutes ? "（下限）" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsField>
+    )
+  }
 }

@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import type { McpKeyItem } from "./mcp-keys-manager"
 import { formatDate } from "@/lib/utils"
-import { useToast } from "@/components/ui/use-toast"
+import { errorText, useSaveFeedback } from "@/components/shell/save-toast"
 
 export function CreateKeyDialog({
   open,
@@ -261,7 +261,7 @@ export function BindCodeDialog({
   expiresAt: string | null
   onClose: () => void
 }) {
-  const { toast } = useToast()
+  const feedback = useSaveFeedback()
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent>
@@ -283,9 +283,9 @@ export function BindCodeDialog({
             onClick={async () => {
               try {
                 if (code) await navigator.clipboard.writeText(code)
-                toast({ description: "绑定码已复制" })
-              } catch {
-                toast({ variant: "destructive", description: "复制失败" })
+                feedback.saved("绑定码已复制")
+              } catch (e) {
+                feedback.failed("复制失败", errorText(e, "请稍后重试"))
               }
             }}
           >
