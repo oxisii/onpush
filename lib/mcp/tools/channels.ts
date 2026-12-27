@@ -101,14 +101,30 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
           where: and(eq(channels.id, id), eq(channels.userId, ownerId)),
         })
         if (!ch) return fail("渠道不存在")
-        const { id: _id, type: _type, ...body } = insertChannelSchema.parse({
+        const body = {
           ...rest,
           subscribedEvents:
             rest.subscribedEvents === undefined
               ? undefined
               : normalizeSubscribedEventsJson(rest.subscribedEvents),
+        }
+        const changes = Object.entries(body).filter(([, value]) => value !== undefined)
+        if (changes.length === 0) return ok(sanitizeChannel(ch))
+
+        const updated = { ...ch, ...Object.fromEntries(changes) }
+        insertChannelSchema.parse({
+          ...updated,
+          webhook: updated.webhook ?? undefined,
+          secret: updated.secret ?? undefined,
+          corpId: updated.corpId ?? undefined,
+          agentId: updated.agentId ?? undefined,
+          botToken: updated.botToken ?? undefined,
+          chatId: updated.chatId ?? undefined,
+          config: updated.config ?? undefined,
         })
-        const [row] = await db.update(channels).set(body as any).where(eq(channels.id, id)).returning()
+        const [row] = await db.update(channels).set(body)
+          .where(and(eq(channels.id, id), eq(channels.userId, ownerId))).returning()
+        if (!row) return fail("渠道不存在")
         return ok(sanitizeChannel(row as Channel))
       } catch (error) {
         if (error instanceof z.ZodError) return zodFail(error)

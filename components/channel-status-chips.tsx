@@ -52,7 +52,6 @@ export function ChannelStatusChips({
   const measureRef = React.useRef<HTMLDivElement | null>(null)
   const [layout, setLayout] = React.useState<MeasuredLayout | null>(null)
 
-  const labels = chips.map((chip) => chip.label).join("\u0001")
   const measure = React.useCallback(() => {
     const container = containerRef.current
     const layer = measureRef.current
@@ -65,10 +64,15 @@ export function ChannelStatusChips({
     })
     const next = { fit, naturals }
     setLayout((prev) => (sameLayout(prev, next) ? prev : next))
-  }, [labels])
+  }, [])
 
   React.useLayoutEffect(() => {
-    measure()
+    if (chips.length > 0) measure()
+  }, [chips, measure])
+
+  const hasItems = chips.length > 0
+  React.useLayoutEffect(() => {
+    if (!hasItems) return
     const container = containerRef.current
     const layer = measureRef.current
     if (!container || typeof ResizeObserver === "undefined") return
@@ -76,7 +80,7 @@ export function ChannelStatusChips({
     observer.observe(container)
     if (layer) observer.observe(layer)
     return () => observer.disconnect()
-  }, [measure])
+  }, [hasItems, measure])
 
   if (chips.length === 0) return null
 

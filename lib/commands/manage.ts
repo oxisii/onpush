@@ -143,7 +143,7 @@ async function sendTestToChannel(db: PushDb, channel: ChannelRow, timeZone: stri
   }
 }
 
-async function execPush(db: PushDb, command: ParsedCommand, ctx: ManageContext, timeZone: string): Promise<ManageResult> {
+async function execPush(db: PushDb, command: ParsedCommand, ctx: ManageContext): Promise<ManageResult> {
   const text = (command.text ?? "").trim()
   if (!text) return { text: "推送内容不能为空，请带上要发送的消息正文", flushStash: false }
   const resolution = await resolveChannel(db, ctx, command.channelName)
@@ -622,7 +622,7 @@ export async function executeManagedCommand(
   const timeZone = await getTimezone(db)
   switch (command.name) {
     case "push":
-      return execPush(db, command, ctx, timeZone)
+      return execPush(db, command, ctx)
     case "test":
       return execTest(db, command, ctx, timeZone)
     case "history":
