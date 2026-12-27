@@ -26,4 +26,4 @@ PR [#107](https://github.com/oxisii/onpush/pull/107)，分支 `feat/do-export-wa
 
 ## 推送说明
 
-GitHub 拒绝写入两个工作流，因为当前 OAuth 登录缺少 `workflow` 权限。部署修复、lint 修复、回归测试和本报告已推送到草稿 PR #107。工作流更新已由协调员用账号 SSH 密钥推送到同一分支。
+GitHub 拒绝写入两个工作流，因为当前 OAuth 登录缺少 `workflow` 权限。部署修复、lint 修复、回归测试和本报告已推送到 PR #107。工作流更新已由协调员用账号 SSH 密钥推送到同一分支。
