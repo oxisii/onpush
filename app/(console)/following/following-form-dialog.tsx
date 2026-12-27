@@ -30,7 +30,6 @@ import {
   type RsshubSourceCategory,
 } from "@/lib/following/rsshub-sources"
 import {
-  FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES,
   FOLLOWING_MIN_CHECK_INTERVAL_MINUTES,
   FOLLOWING_MAX_CHECK_INTERVAL_MINUTES,
   type RssHubTarget,

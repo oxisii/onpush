@@ -147,8 +147,12 @@ export const shouldRetryWithoutCrons = (env: Record<string, string | undefined>)
 const deployWorker = () => {
   console.log('Deploying to Cloudflare Workers...');
   run('pnpm exec opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion');
+  // OpenNext's populateCache is a no-op without incremental/tag caches.
+  // Restore cache population before deployment if open-next.config.ts enables either cache.
+  // OPEN_NEXT_DEPLOY prevents Wrangler from invoking the OpenNext deployment hook.
+  const deployCommand = `OPEN_NEXT_DEPLOY=true ${wrangler} deploy --keep-vars`;
   try {
-    run('pnpm exec opennextjs-cloudflare deploy --keep-vars');
+    run(deployCommand);
   } catch (error) {
     const wranglerConfig = readWranglerConfig();
     if (!wranglerConfig.triggers?.crons?.length) {
@@ -165,7 +169,7 @@ const deployWorker = () => {
     console.warn('SKIP_CRON_TRIGGERS=true: retrying deploy without cron triggers.');
     delete wranglerConfig.triggers;
     writeWranglerConfig(wranglerConfig);
-    run('pnpm exec opennextjs-cloudflare deploy --keep-vars');
+    run(deployCommand);
   }
   console.log('Deployment completed successfully');
 };
