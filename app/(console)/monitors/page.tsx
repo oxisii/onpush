@@ -26,7 +26,7 @@ export default async function MonitorsPage() {
     <div>
       <PageHeader
         title="健康检查"
-        description="定期检查服务，故障和恢复时发送通知"
+        description="服务故障与恢复通知"
       />
       <MonitorsManager
         initialMonitors={monitorList}

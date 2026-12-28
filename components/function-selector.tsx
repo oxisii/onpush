@@ -48,7 +48,7 @@ export function FunctionSelector({ onSelect }: FunctionSelectorProps) {
           size="sm"
           className="h-6 px-2 text-muted-foreground"
         >
-          <FunctionSquare className="h-4 w-4 mr-1" /> 
+          <FunctionSquare aria-hidden />
           插入变量/函数
         </Button>
       </PopoverTrigger>
@@ -56,11 +56,11 @@ export function FunctionSelector({ onSelect }: FunctionSelectorProps) {
         <Tabs defaultValue="variables">
           <TabsList className="w-full">
             <TabsTrigger value="variables" className="flex-1">
-              <Variable className="h-4 w-4 mr-1" />
+              <Variable aria-hidden />
               变量
             </TabsTrigger>
             <TabsTrigger value="functions" className="flex-1">
-              <FunctionSquare className="h-4 w-4 mr-1" />
+              <FunctionSquare aria-hidden />
               函数
             </TabsTrigger>
           </TabsList>

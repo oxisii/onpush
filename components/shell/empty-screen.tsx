@@ -6,17 +6,20 @@ export function EmptyScreen({
   description,
   button,
   className,
+  inset = false,
 }: {
   icon?: React.ReactNode;
   headline: string;
   description?: string;
   button?: React.ReactNode;
+  inset?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-kumo-hairline bg-card px-4 py-10 text-center sm:min-h-[240px] sm:px-6 sm:py-12",
+        "flex min-h-[220px] flex-col items-center justify-center px-4 py-10 text-center sm:min-h-[240px] sm:px-6 sm:py-12",
+        !inset && "kumo-panel",
         className,
       )}
     >
@@ -34,11 +37,16 @@ export function EmptyScreen({
   );
 }
 
-export function EmptyPanel({ text, className }: { text: string; className?: string }) {
+export function EmptyPanel({ text, className, inset = false }: {
+  text: string
+  className?: string
+  inset?: boolean
+}) {
   return (
     <div
       className={cn(
-        "kumo-panel flex min-h-[160px] items-center justify-center px-4 py-10 text-sm text-muted-foreground",
+        "flex min-h-40 items-center justify-center px-4 py-10 text-center text-sm text-muted-foreground",
+        !inset && "kumo-panel",
         className,
       )}
     >

@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Braces, Terminal } from "lucide-react"
 import { Endpoint } from "@/lib/db/schema/endpoints"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { generateExampleBody } from "@/lib/generator"
@@ -47,8 +48,8 @@ export function EndpointExample({ endpoint, open, onOpenChange }: EndpointExampl
 
         <Tabs defaultValue="curl" className="mt-4 min-w-0">
           <TabsList className="w-full max-w-full flex-wrap sm:flex-nowrap">
-            <TabsTrigger value="curl">cURL</TabsTrigger>
-            <TabsTrigger value="fetch">Fetch</TabsTrigger>
+            <TabsTrigger value="curl"><Terminal aria-hidden />cURL</TabsTrigger>
+            <TabsTrigger value="fetch"><Braces aria-hidden />Fetch</TabsTrigger>
           </TabsList>
           <TabsContent value="curl" className="mt-4">
             <div className="rounded-lg bg-muted p-4">

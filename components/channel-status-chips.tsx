@@ -44,9 +44,11 @@ function sameLayout(prev: MeasuredLayout | null, next: MeasuredLayout): boolean 
 export function ChannelStatusChips({
   chips,
   className,
+  align = "start",
 }: {
   chips: ChannelStatusChip[]
   className?: string
+  align?: "start" | "end"
 }) {
   const containerRef = React.useRef<HTMLDivElement | null>(null)
   const measureRef = React.useRef<HTMLDivElement | null>(null)
@@ -92,7 +94,7 @@ export function ChannelStatusChips({
     <div
       ref={containerRef}
       className={cn(
-        "relative flex h-5 w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-hidden",
+        "relative flex h-[22px] w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-hidden",
         className,
       )}
     >
@@ -107,7 +109,7 @@ export function ChannelStatusChips({
           </span>
         ))}
       </div>
-      <div className="absolute inset-y-0 left-0 flex items-center gap-1.5">
+      <div className={cn("absolute inset-y-0 flex items-center gap-1.5", align === "end" ? "right-0" : "left-0")}>
         {visible.map((chip, index) => {
           const width = layout?.fit.widths[index]
           return (

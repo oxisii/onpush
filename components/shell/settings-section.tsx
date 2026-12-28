@@ -1,6 +1,7 @@
 "use client"
 
 import { InfoHint } from "@/components/shell/info-hint"
+import { PanelHeading } from "@/components/shell/panel-heading"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 
@@ -11,11 +12,13 @@ export function SettingsGrid({
   children: React.ReactNode
   className?: string
 }) {
-  return <div className={cn("grid grid-cols-1 items-start gap-4 lg:grid-cols-2", className)}>{children}</div>
+  return <div className={cn("grid grid-cols-1 items-start gap-5 lg:grid-cols-2", className)}>{children}</div>
 }
 
 export function SettingsSection({
   title,
+  icon,
+  count,
   hint,
   children,
   className,
@@ -23,6 +26,8 @@ export function SettingsSection({
   contentClassName,
 }: {
   title: string
+  icon: React.ReactNode
+  count?: number
   hint?: React.ReactNode
   children: React.ReactNode
   className?: string
@@ -30,11 +35,9 @@ export function SettingsSection({
   contentClassName?: string
 }) {
   return (
-    <section className={cn("kumo-panel min-w-0 p-4 sm:p-5", className)}>
-      <div className="mb-3 flex items-center gap-1.5">
-        <h2 className="kumo-title-section min-w-0 truncate">{title}</h2>
-        {hint ? <InfoHint>{hint}</InfoHint> : null}
-      </div>
+    <section className={cn("kumo-panel min-w-0 p-4 sm:p-6", className)}>
+      <PanelHeading title={title} icon={icon} count={count} className="mb-4"
+        hint={hint ? <InfoHint>{hint}</InfoHint> : undefined} />
       <div
         className={cn(
           "min-w-0",
@@ -94,7 +97,7 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(5.5rem,8.5rem)_minmax(0,1fr)]",
+        "grid min-w-0 grid-cols-[minmax(5rem,1fr)_minmax(0,1.5fr)] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(5.5rem,8.5rem)_minmax(0,1fr)]",
         className,
       )}
     >
@@ -104,7 +107,7 @@ export function SettingsRow({
         </Label>
         {hint ? <InfoHint>{hint}</InfoHint> : null}
       </div>
-      <div className={cn("flex min-w-0 flex-wrap items-center gap-2", controlClassName)}>{children}</div>
+      <div className={cn("flex min-w-0 flex-wrap items-center justify-end gap-2", controlClassName)}>{children}</div>
     </div>
   )
 }

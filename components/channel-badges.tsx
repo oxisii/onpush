@@ -97,7 +97,7 @@ export function ChannelBadges<T extends ChannelBadgeItem>({
     <div
       ref={containerRef}
       className={cn(
-        "relative flex h-5 w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-hidden",
+        "relative flex h-[22px] w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-hidden",
         className,
       )}
     >

@@ -25,7 +25,8 @@ export default async function FollowingPage() {
     <div>
       <PageHeader
         title="追踪"
-        description="关注 GitHub 新版本、RSS/Atom 订阅与 RSSHub 目标（Telegram / X / YouTube），默认每 15 分钟检查一次，可在设置里自定义频率，有新内容就推"
+        description="订阅源与版本更新"
+        details="关注 GitHub 新版本、RSS/Atom 订阅与 RSSHub 目标（Telegram / X / YouTube），默认每 15 分钟检查一次，可在设置里自定义频率，有新内容就推"
       />
       <FollowingManager
         initialFollowings={followingList}

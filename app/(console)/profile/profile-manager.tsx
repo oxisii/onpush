@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { signOut } from "next-auth/react"
-import { Monitor, Smartphone, Tablet } from "lucide-react"
+import { KeyRound, Monitor, ShieldCheck, Smartphone, Tablet, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -267,9 +267,9 @@ export function ProfileManager({
   return (
     <div>
       <PageHeader title="个人设置" />
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-col gap-4 lg:flex-1">
-          <SettingsSection title="个人资料">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-col gap-5 lg:flex-1">
+          <SettingsSection title="个人资料" icon={<UserRound />}>
             <SettingsRow label="头像">
               <Avatar className="h-12 w-12">
                 <AvatarImage src={profile.image ?? ""} alt={displayName} />
@@ -346,7 +346,7 @@ export function ProfileManager({
             </div>
           </SettingsSection>
           <SettingsSection
-            title="登录方式"
+            title="登录方式" icon={<ShieldCheck />}
             hint={<p>解绑前需保留至少一种可用的登录方式，密码登录需先设置用户名和密码</p>}
           >
             <SettingsRow label="密码登录">
@@ -393,8 +393,8 @@ export function ProfileManager({
             </SettingsRow>
           </SettingsSection>
         </div>
-        <div className="flex min-w-0 flex-col gap-4 lg:flex-1">
-          <SettingsSection title="密码">
+        <div className="flex min-w-0 flex-col gap-5 lg:flex-1">
+          <SettingsSection title="密码" icon={<KeyRound />}>
             {profile.hasPassword ? (
               <SettingsRow label="当前密码" htmlFor="current-password">
                 <Input
@@ -438,7 +438,8 @@ export function ProfileManager({
           </SettingsSection>
           <SettingsSection
             title="活跃会话"
-
+            icon={<Monitor />}
+            count={initialSessions.length}
             hint={<p>撤销后对应设备需要重新登录</p>}
           >
             {initialSessions.length === 0 ? (
@@ -460,7 +461,7 @@ export function ProfileManager({
                       </p>
                     </div>
                     {row.current ? (
-                      <span className="shrink-0 rounded-full bg-kumo-fill px-2 py-0.5 text-xs text-muted-foreground">
+                      <span className="kumo-badge kumo-badge-neutral">
                         当前
                       </span>
                     ) : null}

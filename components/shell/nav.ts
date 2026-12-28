@@ -12,6 +12,8 @@ import {
   type KeylineIconProps,
 } from "@/components/keyline-icons"
 
+export type NavMetrics = Partial<Record<string, { count: number; attention: number }>>
+
 type AdminNavItem = {
   /** Stable id. Adding a page is setting `href` or appending an item. */
   key: string
@@ -28,6 +30,7 @@ type AdminNavItem = {
 export type AdminNavGroup = {
   key: string
   label: string
+  icon: ComponentType<KeylineIconProps>
   items: AdminNavItem[]
 }
 
@@ -41,6 +44,7 @@ const ADMIN_NAV: AdminNavGroup[] = [
   {
     key: "monitor",
     label: "监控",
+    icon: MonitorCheck,
     items: [
       { key: "monitors", label: "健康检查", href: "/monitors", icon: MonitorCheck },
       { key: "heartbeat", label: "心跳监控", href: "/monitors/heartbeats", icon: HeartPulse },
@@ -50,6 +54,7 @@ const ADMIN_NAV: AdminNavGroup[] = [
   {
     key: "push",
     label: "推送",
+    icon: BellRing,
     items: [
       { key: "endpoints", label: "推送接口", href: "/endpoints", icon: Braces },
       { key: "channels", label: "通知渠道", href: "/channels", icon: BellRing },
@@ -60,6 +65,7 @@ const ADMIN_NAV: AdminNavGroup[] = [
   {
     key: "integrations",
     label: "集成",
+    icon: Webhook,
     items: [
       { key: "integrations", label: "Webhook 集成", href: "/integrations", icon: Webhook },
       { key: "mcp-keys", label: "MCP 密钥", href: "/mcp-keys", icon: KeyRound },

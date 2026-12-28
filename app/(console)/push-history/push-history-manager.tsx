@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -26,18 +25,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table"
-import { TablePanel } from "@/components/shell/table-panel"
-import { RowMeta } from "@/components/shell/row-meta"
-import { RowTitle } from "@/components/shell/row-title"
+import { History } from "lucide-react"
+import { EmptyPanel } from "@/components/shell/empty-screen"
+import { RecordCard, RecordList } from "@/components/shell/record-list"
+import { RowActions } from "@/components/shell/row-actions"
 import { PageHeader } from "@/components/shell/page-header"
-import { EmptyScreen } from "@/components/shell/empty-screen"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { formatDate } from "@/lib/utils"
 import {
   PUSH_SOURCE_TYPES,
@@ -132,20 +125,7 @@ export function PushHistoryManager({
 
   return (
     <div>
-      <PageHeader
-        title="推送历史"
-        description="每次推送的审计记录"
-        actions={
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={rows.length === 0}
-            onClick={() => setClearOpen(true)}
-          >
-            清空历史
-          </Button>
-        }
-      />
+      <PageHeader title="推送历史" description="每次推送的审计记录" />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Select value={sourceType} onValueChange={setSourceType}>
@@ -186,82 +166,40 @@ export function PushHistoryManager({
         </Select>
       </div>
 
-      <TablePanel minWidthClass="lg:min-w-[720px]" tableClassName="table-fixed">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="hidden lg:table-cell lg:w-[150px]">时间</TableHead>
-            <TableHead className="hidden lg:table-cell lg:w-[170px]">来源</TableHead>
-            <TableHead>标题 / 摘要</TableHead>
-            <TableHead className="hidden lg:table-cell lg:w-[180px]">目标通道</TableHead>
-            <TableHead className="hidden lg:table-cell lg:w-[80px]">结果</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow
+      <RecordList
+        title="推送记录"
+        icon={<History />}
+        count={loading ? undefined : rows.length}
+        loading={loading && rows.length === 0}
+        empty={rows.length === 0 ? (
+          <EmptyPanel inset text="暂无推送历史" />
+        ) : undefined}
+        actions={<RowActions label="历史操作" disabled={rows.length === 0} actions={[
+          { label: "清空历史", danger: true, onSelect: () => setClearOpen(true) },
+        ]} />}
+      >
+        {rows.map((row) => {
+          const title = row.title || row.summary || "（无内容）"
+          const owner = sourceOwnerText(row.sourceType, row.sourceOwner) || row.sourceLabel
+          const channelNames = row.channels.map((channel) => channel.channelName).join("、") || "—"
+          return (
+            <RecordCard
               key={row.id}
-              className="cursor-pointer"
-              onClick={() => setSelected(row)}
-            >
-              <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground lg:table-cell">
-                {formatDate(row.createdAt)}
-              </TableCell>
-              <TableCell className="hidden lg:table-cell">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="kumo-badge kumo-badge-neutral">
-                    {SOURCE_LABELS[row.sourceType] ?? row.sourceType}
-                  </span>
-                  <span className="truncate text-sm">
-                    {sourceOwnerText(row.sourceType, row.sourceOwner) || row.sourceLabel}
-                  </span>
-                </div>
-              </TableCell>
-              <TableCell>
-                <RowTitle
-                  name={row.title || row.summary || "（无内容）"}
-                  nameClassName="text-sm"
-                  badge={
-                    <span
-                      className={`kumo-badge lg:hidden ${
-                        row.ok ? "kumo-badge-success" : "kumo-badge-neutral"
-                      }`}
-                    >
-                      {row.ok ? "成功" : "失败"}
-                    </span>
-                  }
-                />
-                <RowMeta>
-                  <span>{formatDate(row.createdAt)}</span>
-                  <span className="kumo-badge kumo-badge-neutral">
-                    {SOURCE_LABELS[row.sourceType] ?? row.sourceType}
-                  </span>
-                  <span className="min-w-0 basis-full truncate">
-                    {sourceOwnerText(row.sourceType, row.sourceOwner) || row.sourceLabel} ·{" "}
-                    {row.channels.map((c) => c.channelName).join("、") || "—"}
-                  </span>
-                </RowMeta>
-              </TableCell>
-              <TableCell className="hidden lg:table-cell">
-                <span className="block truncate text-xs text-muted-foreground">
-                  {row.channels.map((c) => c.channelName).join("、") || "—"}
-                </span>
-              </TableCell>
-              <TableCell className="hidden lg:table-cell">
-                <span className={`kumo-badge ${row.ok ? "kumo-badge-success" : "kumo-badge-neutral"}`}>
-                  {row.ok ? "成功" : "失败"}
-                </span>
-              </TableCell>
-            </TableRow>
-          ))}
-          {!loading && rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={5}>
-                <EmptyScreen headline="暂无推送历史" />
-              </TableCell>
-            </TableRow>
-          ) : null}
-        </TableBody>
-      </TablePanel>
+              category={SOURCE_LABELS[row.sourceType] ?? row.sourceType}
+              status={<StatusBadge tone={row.ok ? "success" : "danger"}>{row.ok ? "成功" : "失败"}</StatusBadge>}
+              title={
+                <button type="button" onClick={() => setSelected(row)} title={title}
+                  className="block w-full truncate rounded-sm text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                  {title}
+                </button>
+              }
+              value={<span title={owner}>{owner}</span>}
+              detail={<span title={channelNames}>{channelNames}</span>}
+              date={formatDate(row.createdAt)}
+            />
+          )
+        })}
+      </RecordList>
 
       <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="max-w-lg">
