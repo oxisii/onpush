@@ -53,6 +53,7 @@ export default async function RootLayout({
       >
         <script
           nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "(function(){try{if(window.matchMedia('(min-width:1024px)').matches&&localStorage.getItem('onpush-sidebar')==='collapsed'){document.documentElement.setAttribute('data-sidebar','collapsed')}}catch(e){}try{var c=localStorage.getItem('onpush-mode');var m='light';if(c==='dark')m='dark';else if(c==='system')m=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-mode',m);if(c==='light'||c==='dark'||c==='system')document.documentElement.setAttribute('data-mode-choice',c)}catch(e){}})();",
