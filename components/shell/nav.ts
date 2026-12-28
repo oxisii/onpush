@@ -12,8 +12,6 @@ import {
   type KeylineIconProps,
 } from "@/components/keyline-icons"
 
-export type NavMetrics = Partial<Record<string, { count: number; attention: number }>>
-
 type AdminNavItem = {
   /** Stable id. Adding a page is setting `href` or appending an item. */
   key: string
