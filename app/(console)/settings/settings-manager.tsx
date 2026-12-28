@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2 } from "lucide-react"
+import { Archive, Bot, CalendarDays, CalendarRange, Clock, FileText, Loader2, SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -202,7 +202,7 @@ export function SettingsManager({
         }
       />
       <SettingsGrid>
-        <SettingsSection title="通用">
+        <SettingsSection title="通用" icon={<SlidersHorizontal />}>
           <SettingsRow
             label="时区"
             hint={
@@ -213,7 +213,7 @@ export function SettingsManager({
             }
           >
             <Select value={timezone} onValueChange={setTimezone}>
-              <SelectTrigger className="h-9 w-full sm:w-56">
+              <SelectTrigger className="h-9 w-full max-w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
@@ -226,7 +226,7 @@ export function SettingsManager({
             </Select>
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="数据保留">
+        <SettingsSection title="数据保留" icon={<Archive />}>
           <SettingsRow
             label="推送历史保留天数"
             htmlFor="retention-days"
@@ -236,7 +236,7 @@ export function SettingsManager({
               id="retention-days"
               type="number"
               min={1}
-              className="h-9 w-28"
+              className="h-9 w-28 max-w-full"
               value={days}
               onChange={(e) => setDays(e.target.value)}
             />
@@ -244,7 +244,7 @@ export function SettingsManager({
           </SettingsRow>
         </SettingsSection>
         <SettingsSection
-          title="AI 识别"
+          title="AI 识别" icon={<Bot />}
           className="lg:flex lg:flex-col lg:self-stretch"
           contentClassName="lg:flex lg:flex-1 lg:flex-col"
         >
@@ -325,13 +325,15 @@ export function SettingsManager({
             </span>
           </SettingsRow>
         </SettingsSection>
-        <SettingsSection title="报告" className="lg:self-stretch">
+        <SettingsSection title="报告" icon={<FileText />} className="lg:self-stretch">
           <Tabs defaultValue="daily">
             <TabsList className="w-full">
               <TabsTrigger value="daily" className="flex-1">
+                <CalendarDays aria-hidden />
                 每日
               </TabsTrigger>
               <TabsTrigger value="weekly" className="flex-1">
+                <CalendarRange aria-hidden />
                 每周
               </TabsTrigger>
             </TabsList>
@@ -355,7 +357,7 @@ export function SettingsManager({
               <SettingsRow label="推送时间">
                 <Input
                   type="time"
-                  className="h-9 w-28"
+                  className="h-9 w-28 max-w-full"
                   value={daily.time}
                   onChange={(e) => setDaily((prev) => ({ ...prev, time: e.target.value }))}
                 />
@@ -405,7 +407,7 @@ export function SettingsManager({
                     setWeekly((prev) => ({ ...prev, weekday: Number.parseInt(v, 10) }))
                   }
                 >
-                  <SelectTrigger className="h-9 w-28">
+                  <SelectTrigger className="h-9 w-28 max-w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -447,7 +449,7 @@ export function SettingsManager({
           </Tabs>
         </SettingsSection>
         <SettingsSection
-          title="执行频率"
+          title="执行频率" icon={<Clock />}
           className="lg:col-span-2"
           columns={2}
           hint={
