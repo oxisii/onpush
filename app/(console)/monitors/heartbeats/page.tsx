@@ -26,7 +26,7 @@ export default async function HeartbeatsPage() {
     <div>
       <PageHeader
         title="心跳监控"
-        description="按计划接收打卡，漏报时发送通知"
+        description="任务漏报通知"
       />
       <HeartbeatsManager
         initial={list}

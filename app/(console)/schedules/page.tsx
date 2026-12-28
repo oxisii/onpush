@@ -26,7 +26,7 @@ export default async function SchedulesPage() {
     <div>
       <PageHeader
         title="定时推送"
-        description="到点自动向指定推送接口发送消息，支持一次性与每日重复"
+        description="一次性与每日定时推送"
       />
       <SchedulesManager
         initial={list}

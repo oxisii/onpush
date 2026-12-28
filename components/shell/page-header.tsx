@@ -8,19 +8,22 @@ import { cn } from "@/lib/utils"
 export function PageHeader({
   title,
   description,
+  details,
   actions,
   className,
 }: {
   title: string
   description?: string
+  details?: string
   actions?: React.ReactNode
   className?: string
 }) {
   const slots = useShellSlots()
   const titleNode = (
-    <div className="flex w-full min-w-0 items-center gap-1.5">
+    <div className="shell-heading">
       <h1 className="kumo-title-page truncate">{title}</h1>
-      {description ? <InfoHint>{description}</InfoHint> : null}
+      {details ? <InfoHint>{details}</InfoHint> : null}
+      {description ? <p className="shell-subtitle" title={description}>{description}</p> : null}
     </div>
   )
   const actionsNode = actions ? (

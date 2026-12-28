@@ -42,7 +42,7 @@ export default async function RootLayout({
 }>) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="zh-CN" data-theme="kumo" data-mode="light">
+    <html lang="zh-CN" data-theme="kumo" data-mode="light" suppressHydrationWarning>
       <body
         className={cn(
           inter.variable,
