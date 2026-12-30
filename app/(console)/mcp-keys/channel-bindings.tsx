@@ -42,7 +42,7 @@ export function ChannelBindings({ initial }: { initial: ChannelBindingItem[] }) 
       setList((prev) => prev.filter((b) => b.id !== item.id))
       feedback.saved("已撤销绑定")
     } catch (e) {
-      feedback.failed("撤销失败", errorText(e, "请稍后重试"))
+      feedback.failed("撤销失败", errorText(e, "未撤销，绑定仍有效，请稍后重试"))
     } finally {
       setBusyId(null)
     }
@@ -69,7 +69,7 @@ export function ChannelBindings({ initial }: { initial: ChannelBindingItem[] }) 
           {list.length === 0 ? (
             <TableRow>
               <TableCell colSpan={6} className="text-center text-muted-foreground">
-                暂无通道绑定
+                还没有通道绑定，发送者用绑定码绑定后会出现在这里
               </TableCell>
             </TableRow>
           ) : (

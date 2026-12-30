@@ -149,7 +149,7 @@ export function SchedulesManager({
   }
 
   async function remove(s: ScheduledPush) {
-    if (!window.confirm("确认删除这条定时推送？")) return
+    if (!window.confirm(`删除定时推送「${s.title || s.content.slice(0, 20)}」？尚未发送的推送不会再发送，无法恢复`)) return
     try {
       const res = await fetch(`/api/schedules/${s.id}`, { method: "DELETE" })
       if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
@@ -157,7 +157,7 @@ export function SchedulesManager({
       setList((prev) => prev.filter((x) => x.id !== s.id))
       feedback.saved("已删除")
     } catch (e) {
-      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+      feedback.failed("删除失败", errorText(e, "未删除，请稍后重试"))
     }
   }
 
@@ -173,7 +173,7 @@ export function SchedulesManager({
         }
       />
       {list.length === 0 ? (
-        <EmptyPanel text="还没有定时推送" />
+        <EmptyPanel text="还没有定时推送，点击右上角新建一个" />
       ) : (
         <TablePanel minWidthClass="lg:min-w-[712px]" tableClassName="table-fixed">
           <TableHeader>

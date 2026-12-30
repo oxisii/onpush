@@ -168,7 +168,7 @@ export function MonitorsManager({
   }
 
   function remove(m: Monitor) {
-    if (!window.confirm(`删除「${m.name}」？`)) return
+    if (!window.confirm(`删除健康检查「${m.name}」？检查记录与故障记录一并删除，之后不再通知，无法恢复`)) return
     return perform(async () => {
       await fetchMonitoring(`/api/monitors/${m.id}`, { method: "DELETE" }, "删除失败")
       setList((prev) => prev.filter((row) => row.id !== m.id))

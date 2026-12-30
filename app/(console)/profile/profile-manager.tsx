@@ -380,7 +380,7 @@ export function ProfileManager({
                     <AlertDialogHeader>
                       <AlertDialogTitle>解绑 GitHub</AlertDialogTitle>
                       <AlertDialogDescription>
-                        解绑后将无法使用 GitHub 登录，确定继续
+                        解绑后将无法使用 GitHub 登录，其他登录方式不受影响
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

@@ -70,7 +70,7 @@ export function FollowingManager({
   }
 
   async function remove(f: FollowingWithChannels) {
-    if (!window.confirm(`确认删除追踪「${stripPlatformSuffix(f.name)}」？`)) return
+    if (!window.confirm(`删除追踪「${stripPlatformSuffix(f.name)}」？已见记录一并删除，之后不再推送新条目，无法恢复`)) return
     try {
       const res = await fetch(`/api/followings/${f.id}`, { method: "DELETE" })
       if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
@@ -78,7 +78,7 @@ export function FollowingManager({
       setList((prev) => prev.filter((x) => x.id !== f.id))
       feedback.saved("追踪已删除")
     } catch (e) {
-      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+      feedback.failed("删除失败", errorText(e, "未删除，请稍后重试"))
     }
   }
 

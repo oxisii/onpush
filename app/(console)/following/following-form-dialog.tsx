@@ -74,7 +74,7 @@ const SOURCE_PLACEHOLDER: Record<string, string> = {
 function LatestItem({ f }: { f: FollowingWithChannels }) {
   const item = f.latestItem ?? null
   if (!item || (!item.title && !item.url)) {
-    return <p className="text-sm text-muted-foreground">暂无条目</p>
+    return <p className="text-sm text-muted-foreground">还没有抓到条目</p>
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">

@@ -213,7 +213,7 @@ export function ChannelDialog({
       router.refresh()
     } catch (error) {
       console.error('Error deleting channel:', error)
-      toast({ title: "删除失败", variant: "destructive" })
+      toast({ title: "删除失败", description: "未删除，请稍后重试", variant: "destructive" })
     } finally {
       setIsDeleting(false)
     }
@@ -379,7 +379,7 @@ export function ChannelDialog({
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        description={`确定要删除通知渠道 ${channel?.name} 吗？此操作无法撤销`}
+        description={`删除通知渠道「${channel?.name}」？引用它的推送接口、追踪和通道绑定将不再通过它推送，无法恢复`}
         pending={isDeleting}
         onConfirm={handleDelete}
       />
