@@ -109,7 +109,7 @@ export function HeartbeatsManager({
   }
 
   function remove(h: Heartbeat) {
-    if (!window.confirm(`删除「${h.name}」？`)) return
+    if (!window.confirm(`删除心跳「${h.name}」？之后不再接收漏报通知，无法恢复`)) return
     return perform(async () => {
       await fetchMonitoring(`/api/monitors/heartbeats/${h.id}`, { method: "DELETE" }, "删除失败")
       setList((prev) => prev.filter((row) => row.id !== h.id))

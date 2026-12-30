@@ -29,7 +29,7 @@ export function ConfirmDeleteDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>确认删除</AlertDialogTitle>
+          <AlertDialogTitle>删除</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -39,7 +39,7 @@ export function ConfirmDeleteDialog({
             onClick={onConfirm}
           >
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            确认
+            删除
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

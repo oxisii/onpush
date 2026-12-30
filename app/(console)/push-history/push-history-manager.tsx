@@ -117,7 +117,7 @@ export function PushHistoryManager({
       await load()
       feedback.saved("历史已清空")
     } catch (e) {
-      feedback.failed("清空失败", errorText(e, "请稍后重试"))
+      feedback.failed("清空失败", errorText(e, "未清空，请稍后重试"))
     } finally {
       setClearing(false)
     }
@@ -172,7 +172,11 @@ export function PushHistoryManager({
         count={loading ? undefined : rows.length}
         loading={loading && rows.length === 0}
         empty={rows.length === 0 ? (
-          <EmptyPanel inset text="暂无推送历史" />
+          <EmptyPanel inset text={
+            sourceType === "all" && channel === "all" && ok === "all"
+              ? "还没有推送历史，推送后记录会出现在这里"
+              : "没有符合筛选的推送历史，调整筛选可查看其他记录"
+          } />
         ) : undefined}
         actions={<RowActions label="历史操作" disabled={rows.length === 0} actions={[
           { label: "清空历史", danger: true, onSelect: () => setClearOpen(true) },
@@ -258,15 +262,15 @@ export function PushHistoryManager({
       <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>确认清空</AlertDialogTitle>
+            <AlertDialogTitle>清空推送历史</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要清空全部推送历史吗？此操作无法撤销
+              清空全部推送历史？不受当前筛选影响，无法恢复
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction disabled={clearing} onClick={clearAll}>
-              清空
+              清空历史
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

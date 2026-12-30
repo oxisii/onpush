@@ -161,7 +161,7 @@ export function IntegrationsManager({
   }
 
   function rotate(i: Integration) {
-    if (!window.confirm("轮换密钥后需要同步更新第三方平台的 webhook 密钥，确认轮换？")) return
+    if (!window.confirm(`轮换「${i.name}」的密钥？旧密钥立即失效，第三方平台需同步更新 webhook 密钥`)) return
     return patch(i, { rotateSecret: true }, "密钥已轮换")
   }
 
@@ -170,7 +170,7 @@ export function IntegrationsManager({
   }
 
   async function remove(i: Integration) {
-    if (!window.confirm(`确认删除集成「${i.name}」？`)) return
+    if (!window.confirm(`删除集成「${i.name}」？该 webhook 地址将不再接收推送，无法恢复`)) return
     try {
       const res = await fetch(`/api/integrations/${i.id}`, { method: "DELETE" })
       if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
@@ -178,7 +178,7 @@ export function IntegrationsManager({
       setList((prev) => prev.filter((x) => x.id !== i.id))
       feedback.saved("集成已删除")
     } catch (e) {
-      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+      feedback.failed("删除失败", errorText(e, "未删除，请稍后重试"))
     }
   }
 
@@ -188,7 +188,7 @@ export function IntegrationsManager({
         actions={<ToolbarButton onClick={openCreate}>新建</ToolbarButton>}
       />
       {list.length === 0 ? (
-        <EmptyPanel text="还没有 Webhook 集成" />
+        <EmptyPanel text="还没有 Webhook 集成，点击右上角新建一个" />
       ) : (
         <TablePanel minWidthClass="lg:min-w-[828px]" tableClassName="table-fixed">
           <TableHeader>

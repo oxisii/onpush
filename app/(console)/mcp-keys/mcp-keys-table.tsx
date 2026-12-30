@@ -62,7 +62,7 @@ export function McpKeysTable({
         {list.length === 0 ? (
           <TableRow>
             <TableCell colSpan={5} className="text-center text-muted-foreground">
-              暂无 MCP 密钥
+              还没有 MCP 密钥，点击右上角新建一个
             </TableCell>
           </TableRow>
         ) : (

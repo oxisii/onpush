@@ -83,7 +83,7 @@ export function EndpointTable({
       console.error('Error deleting endpoint:', error)
       toast({ 
         variant: "destructive",
-        description: "删除失败，请重试" 
+        description: "未删除，请稍后重试"
       })
     } finally {
       setIsDeleting(false)
@@ -269,7 +269,7 @@ export function EndpointTable({
       <ConfirmDeleteDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        description={`确定要删除推送接口 ${endpointToDelete?.name} 吗？此操作无法撤销`}
+        description={`删除推送接口「${endpointToDelete?.name}」？使用它的请求将无法再推送，无法恢复`}
         pending={isDeleting}
         onConfirm={handleDelete}
       />

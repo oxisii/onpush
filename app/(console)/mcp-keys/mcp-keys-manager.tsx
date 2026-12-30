@@ -131,7 +131,7 @@ export function McpKeysManager({
       const res = await fetch(`/api/mcp-keys/${item.id}/regenerate`, { method: "POST" })
       const data = (await res.json()) as { key?: string; error?: string }
       if (!res.ok || !data.key) {
-        feedback.failed("重置密钥失败", data.error || "请稍后重试")
+        feedback.failed("重置密钥失败", data.error || "旧密钥仍可用，请稍后重试")
         return null
       }
       setKeyCache((cache) => {
@@ -147,14 +147,14 @@ export function McpKeysManager({
   }
 
   async function remove(item: McpKeyItem) {
-    if (!window.confirm(`确认删除密钥「${item.name}」？删除后立即失效`)) return
+    if (!window.confirm(`删除密钥「${item.name}」？使用它的客户端立即失去访问，通道绑定一并失效，无法恢复`)) return
     try {
       const res = await fetch(`/api/mcp-keys/${item.id}`, { method: "DELETE" })
       if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
       await refresh()
       feedback.saved("密钥已删除")
     } catch (e) {
-      feedback.failed("删除失败", errorText(e, "请稍后重试"))
+      feedback.failed("删除失败", errorText(e, "未删除，请稍后重试"))
     }
   }
 

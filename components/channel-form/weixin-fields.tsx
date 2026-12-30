@@ -212,7 +212,7 @@ export function WeixinFields({ form, channelId }: WeixinFieldsProps) {
       const data = await response.json() as { ok: boolean; error?: string }
       if (!response.ok || !data.ok) {
         if (data.error === "weixin_context_missing") {
-          throw new Error("会话尚未就绪。请让收件人先发一条消息，再点「刷新会话」")
+          throw new Error("会话尚未就绪，请让收件人先发一条消息，再点「刷新会话」")
         }
         throw new Error(data.error || "发送失败")
       }
