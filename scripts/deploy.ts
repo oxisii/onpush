@@ -150,7 +150,11 @@ const deployWorker = () => {
   // OpenNext's populateCache is a no-op without incremental/tag caches.
   // Restore cache population before deployment if open-next.config.ts enables either cache.
   // OPEN_NEXT_DEPLOY prevents Wrangler from invoking the OpenNext deployment hook.
-  const deployCommand = `OPEN_NEXT_DEPLOY=true ${wrangler} deploy --keep-vars`;
+  let deployCommand = `OPEN_NEXT_DEPLOY=true ${wrangler} deploy --keep-vars`;
+  if (process.env.RELEASE_VERSION) {
+    deployCommand += ' --tag "v$RELEASE_VERSION" --var "APP_VERSION:$RELEASE_VERSION"' +
+      ' --var "COMMIT:$COMMIT" --var "DEPLOYED_AT:$DEPLOYED_AT"';
+  }
   try {
     run(deployCommand);
   } catch (error) {

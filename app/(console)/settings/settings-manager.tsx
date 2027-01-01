@@ -56,6 +56,7 @@ const TASK_LABELS: Record<ScheduledTaskKey, string> = {
 }
 
 export function SettingsManager({
+  version,
   initialRetentionDays,
   initialTaskIntervals,
   tickIntervalMinutes,
@@ -67,6 +68,7 @@ export function SettingsManager({
   initialAiCommandPrompt,
   initialTimezone,
 }: {
+  version: string
   initialRetentionDays: number
   initialTaskIntervals: TaskIntervals
   tickIntervalMinutes: number
@@ -195,6 +197,7 @@ export function SettingsManager({
     <div>
       <PageHeader
         title="系统设置"
+        description={`版本 ${version}`}
         actions={
           <Button size="sm" disabled={busy} onClick={save}>
             {busy ? "保存中…" : "保存"}

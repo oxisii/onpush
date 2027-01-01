@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm"
 import { getAiCommandPrompt, isAiCommandEnabled } from "@/lib/commands/store"
 import { getAiCommandModel } from "@/lib/commands/model"
 import { getTimezone } from "@/lib/timezone"
+import { APP_VERSION } from "@/lib/version"
 import { SettingsManager } from "./settings-manager"
 
 export const dynamic = "force-dynamic"
@@ -39,6 +40,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsManager
+      version={APP_VERSION}
       initialRetentionDays={retentionDays}
       initialTaskIntervals={taskIntervals}
       tickIntervalMinutes={tickIntervalMinutes}

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   deploy:
@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Validate secrets
         env:
@@ -72,6 +74,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Resolve release version
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          deployed_at=$(TZ=Asia/Singapore date -Iseconds)
+          version=$(DEPLOYED_AT="$deployed_at" node scripts/release-version.mjs)
+          commit=$(git rev-parse HEAD)
+          {
+            echo "RELEASE_VERSION=$version"
+            echo "NEXT_PUBLIC_APP_VERSION=$version"
+            echo "COMMIT=$commit"
+            echo "NEXT_PUBLIC_COMMIT=$commit"
+            echo "DEPLOYED_AT=$deployed_at"
+            echo "NEXT_PUBLIC_DEPLOYED_AT=$deployed_at"
+          } >> "$GITHUB_ENV"
+
       - name: Typecheck and build (Next.js)
         run: pnpm exec next build
 
@@ -89,3 +107,22 @@ jobs:
           RSSHUB_ACCESS_KEY: ${{ secrets.RSSHUB_ACCESS_KEY }}
           CRON_INTERVAL_MINUTES: ${{ secrets.CRON_INTERVAL_MINUTES }}
         run: pnpm exec tsx scripts/deploy.ts
+
+      - name: Tag successful production release
+        run: |
+          set -euo pipefail
+          tag="v$RELEASE_VERSION"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$COMMIT" ]; then
+              echo "Release tag $tag already points to $COMMIT."
+              exit 0
+            fi
+            echo "::error::Release tag $tag already exists and does not point to $COMMIT."
+            exit 1
+          fi
+
+          git tag "$tag"
+          if ! git push origin "refs/tags/$tag"; then
+            echo "::error::Production deployment succeeded, but pushing $tag for $COMMIT failed. Record the release tag before another deployment."
+            exit 1
+          fi
