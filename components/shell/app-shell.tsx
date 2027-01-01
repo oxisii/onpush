@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronRight, X } from "lucide-react"
+import { X } from "lucide-react"
 import { Menu, PanelLeft } from "@/components/keyline-icons"
 import { Logo } from "@/components/brand/logo"
 import { visibleAdminNav } from "@/components/shell/nav"
@@ -55,7 +55,6 @@ export function AppShell({ user, children }: AppShellProps) {
   const activeItem = groups.flatMap((group) => group.items)
     .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]
-  const activeGroup = groups.find(({ items }) => items.some(({ key }) => key === activeItem?.key))
 
   useEffect(() => {
     const sync = () => {
@@ -182,14 +181,6 @@ export function AppShell({ user, children }: AppShellProps) {
         </aside>
         <div className="shell-main" inert={navOpen}>
           <header className="shell-topbar">
-            {activeGroup && activeItem ? (
-              <nav className="shell-breadcrumb" aria-label="面包屑">
-                <activeGroup.icon className="shell-nav-icon" aria-hidden />
-                <span>{activeGroup.label}</span>
-                <ChevronRight size={14} aria-hidden />
-                <span aria-current="page">{activeItem.label}</span>
-              </nav>
-            ) : null}
             <div ref={setTitleSlot} className="shell-title" />
             <div ref={setActionsSlot} className="shell-topbar-actions" />
           </header>
