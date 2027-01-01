@@ -131,6 +131,7 @@ function sessionsDbStub(rows: SessionRecord[], captured: Record<string, any> = {
 }
 
 const OPTS = {
+  now: new Date("2026-12-10T00:00:00Z"),
   id: "abc123",
   userId: "u1",
   expiresAt: new Date("2026-12-31T00:00:00Z"),

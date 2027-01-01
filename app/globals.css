@@ -554,19 +554,6 @@ html[data-sidebar="collapsed"] .shell {
   padding: 32px 0 0;
 }
 
-.shell-breadcrumb {
-  display: flex;
-  flex: 0 0 100%;
-  align-items: center;
-  gap: 8px;
-  color: oklch(var(--muted-foreground));
-  font-size: 13px;
-}
-
-.shell-breadcrumb [aria-current] {
-  color: oklch(var(--foreground));
-}
-
 .shell-mobile-bar,
 .shell-drawer-close {
   display: none;
