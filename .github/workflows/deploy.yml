@@ -114,7 +114,8 @@ jobs:
           tag="v$RELEASE_VERSION"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             if [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$COMMIT" ]; then
-              echo "Release tag $tag already points to $COMMIT."
+              echo "Release tag $tag already points to $COMMIT; pushing to reserve it."
+              git push origin "refs/tags/$tag"
               exit 0
             fi
             echo "::error::Release tag $tag already exists and does not point to $COMMIT."
