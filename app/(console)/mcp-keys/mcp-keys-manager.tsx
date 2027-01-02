@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { PageToolbar, ToolbarButton } from "@/components/shell/page-toolbar"
 import { errorText, readApiError, useSaveFeedback } from "@/components/shell/save-toast"
+import { DEFAULT_ACCESS_TIER } from "@/lib/access/tiers"
 import { McpKeysTable } from "./mcp-keys-table"
 import {
   BindCodeDialog,
@@ -41,11 +42,11 @@ export function McpKeysManager({
   const [list, setList] = useState<McpKeyItem[]>(initial)
   const [dialog, setDialog] = useState<McpKeyDialogState>({ kind: "closed" })
   const [name, setName] = useState("")
-  const [tier, setTier] = useState("push")
+  const [tier, setTier] = useState<string>(DEFAULT_ACCESS_TIER)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [renameValue, setRenameValue] = useState("")
-  const [tierValue, setTierValue] = useState("push")
+  const [tierValue, setTierValue] = useState<string>(DEFAULT_ACCESS_TIER)
   const [resetBusy, setResetBusy] = useState(false)
   const [keyCache, setKeyCache] = useState<Record<string, string>>({})
   const feedback = useSaveFeedback()
@@ -68,7 +69,7 @@ export function McpKeysManager({
       if (!res.ok) throw new Error(data.error || "创建失败")
       setDialog({ kind: "reveal", rawKey: data.rawKey as string })
       setName("")
-      setTier("push")
+      setTier(DEFAULT_ACCESS_TIER)
       await refresh()
       feedback.saved("密钥已创建")
     } catch (e) {

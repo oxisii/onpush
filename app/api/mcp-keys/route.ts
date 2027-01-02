@@ -3,6 +3,7 @@ import { desc } from "drizzle-orm"
 import { getDb } from "@/lib/db"
 import { requireOwner, zodErrorResponse } from "@/lib/api-auth"
 import { mcpKeys, MCP_KEY_TIERS, type McpKeyTier } from "@/lib/db/schema/mcp-keys"
+import { DEFAULT_ACCESS_TIER } from "@/lib/access/tiers"
 import { createMcpKey } from "@/lib/mcp/keys"
 import { mcpOwnerFallbackLabel, normalizeOwnerName } from "@/lib/push-history"
 import { NO_STORE_HEADERS } from "@/lib/no-store"
@@ -10,7 +11,7 @@ import { z } from "zod"
 
 const createSchema = z.object({
   name: z.string().max(100).default(""),
-  tier: z.enum(MCP_KEY_TIERS).default("push"),
+  tier: z.enum(MCP_KEY_TIERS).default(DEFAULT_ACCESS_TIER),
 })
 
 export async function GET() {

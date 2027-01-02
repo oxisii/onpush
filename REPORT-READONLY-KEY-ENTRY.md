@@ -51,20 +51,41 @@
 - `lib/mcp/tools.ts:18-49` + `lib/mcp/guard.ts`：注册期与调用期双重硬校验，`readonly` 仅注册 12 个读工具
 - 现有单元测试 `tests/mcp-tiers.test.ts` 与 `tests/mcp-readonly.test.ts` 已覆盖 12 工具列表、Streamable HTTP JSON-RPC `tools/list` / `tools/call` 写工具硬拒、脱敏与游标分页
 
+## 第二轮增补（Roye 补充：可选只读和修改权限）
+
+### 1. 生成密钥默认选中只读
+
+- 在 `lib/access/tiers.ts` 新增并导出 `DEFAULT_ACCESS_TIER: AccessTier = "readonly"`
+- `app/(console)/mcp-keys/mcp-keys-manager.tsx`：新建弹窗 `tier` 初始值与创建成功后的重置值统一改用 `DEFAULT_ACCESS_TIER`（原为 `"push"`）；修改权限弹窗 `openTier` 保持 `setTierValue(item.tier)`，继续显示该密钥当前档位不变
+- `app/api/mcp-keys/route.ts`：`POST /api/mcp-keys` 缺省 `tier` 默认值同步改用 `DEFAULT_ACCESS_TIER`（`"readonly"`），保持最小权限默认口径
+
+### 2. 三档与「只读 / 修改」对应关系及文案口径
+
+| 档位值 | 所属大类 | 下拉选项文案（`ACCESS_TIER_OPTION_LABELS`） | 列表短标签（`ACCESS_TIER_LABELS` / `ACCESS_TIER_SHORT_LABELS`） | 能力范围 |
+| --- | --- | --- | --- | --- |
+| `readonly` | 只读（默认） | `只读（readonly）：查追踪、历史与状态，不可推送与写入` | `只读（readonly）` / `只读` | 12 个只读查询工具，不可推送与写入，不返回凭据与推送目标 ID |
+| `push` | 修改 | `修改·推送（push）：发推送与基础渠道/监控列表` | `推送（push）` / `推送` | 3 个工具，仅发推送与基础渠道/监控列表 |
+| `full` | 修改 | `修改·全部（full）：全部查询、推送与管理功能` | `全部（full）` / `全部` | 45 个工具，全部查询、推送与管理功能 |
+
+- `lib/access/tiers.ts`：按「只读 / 修改·推送 / 修改·全部」口径更新 `ACCESS_TIER_OPTION_LABELS` 与 `ACCESS_TIER_SCOPE_HINT`；列表 `ACCESS_TIER_LABELS` 与 `ACCESS_TIER_SHORT_LABELS` 保持简洁不变
+- `app/(console)/mcp-keys/page.tsx`：页头 `ⓘ`（`PageHeader.details`）同步「新建默认只读」及「只读 / 修改·推送 / 修改·全部」表述，末句无句号
+- `tests/mcp-keys-readonly-entry.test.ts`：补充默认只读（弹窗默认值、创建后重置、修改权限保持原档位、API 缺省档位默认 `readonly`）及「只读 / 修改·推送 / 修改·全部」文案与 `ⓘ` 校验
+
 ## 变更文件清单
 
-- `lib/access/tiers.ts`：新增 `ACCESS_TIER_OPTION_LABELS`、`ACCESS_TIER_SCOPE_HINT`
+- `lib/access/tiers.ts`：新增 `DEFAULT_ACCESS_TIER`、`ACCESS_TIER_OPTION_LABELS`、`ACCESS_TIER_SCOPE_HINT`（第二轮按只读/修改口径更新）
 - `app/(console)/mcp-keys/mcp-keys-dialogs.tsx`：新建/修改权限弹窗补齐 `ⓘ` 范围说明与准确选项文案；`RevealKeyDialog` 补齐一键「复制」按钮
-- `app/(console)/mcp-keys/mcp-keys-manager.tsx`：删除密钥后同步清除本地 `keyCache`
-- `app/(console)/mcp-keys/page.tsx`：页头 `ⓘ` 补齐「监控」与「渠道」表述
-- `tests/mcp-keys-readonly-entry.test.ts`：新增只读档文案校验及「创建只读密钥 → 查看原文 → 停用吊销 → 删除」全生命周期单测
+- `app/(console)/mcp-keys/mcp-keys-manager.tsx`：新建弹窗默认档位与创建后重置改用 `DEFAULT_ACCESS_TIER`（`readonly`），修改权限保持原档位；删除密钥后同步清除本地 `keyCache`
+- `app/(console)/mcp-keys/page.tsx`：页头 `ⓘ` 同步默认只读与「只读 / 修改·推送 / 修改·全部」范围说明
+- `app/api/mcp-keys/route.ts`：`POST /api/mcp-keys` 缺省 `tier` 默认值改为 `DEFAULT_ACCESS_TIER`（`readonly`）
+- `tests/mcp-keys-readonly-entry.test.ts`：覆盖默认只读、只读/修改文案与 `ⓘ` 口径、档位修改及「创建只读密钥 → 查看原文 → 停用吊销 → 删除」全生命周期单测
 
 ## 验证结果
 
 - `pnpm exec tsc --noEmit`：0 错误
-- `pnpm test`（`vitest run`）：87 个测试文件、965 个用例全部通过（含新增 `tests/mcp-keys-readonly-entry.test.ts` 2 个用例）
-- `pnpm exec eslint`（5 个改动与新增文件）：0 错误、0 警告
-- `pnpm build`：通过（`/mcp-keys` 与 `/mcp` 路由均正常构建）；构建完成后已清理 `.next` 与 pnpm 自动生成的 `pnpm-workspace.yaml`
+- `pnpm test`（`vitest run`）：87 个测试文件、966 个用例全部通过（含 `tests/mcp-keys-readonly-entry.test.ts` 3 个用例）
+- `pnpm exec eslint`（本轮变更 5 个文件）：0 错误、0 警告
+- `pnpm build`：通过（`/mcp-keys`、`/mcp` 与 `/api/mcp-keys` 路由均正常构建）；构建完成后已清理 `.next`
 - 全程无任何密钥原文写入日志、报告或提交
 
 ## Roye 面板操作步骤（为 oCloud 生成只读密钥）
@@ -73,7 +94,7 @@
 
 1. 使用管理员账号登录 OnPush 控制台，进入左侧「集成 → MCP 密钥」（`/mcp-keys`）
 2. 点击右上角「新建」
-3. 在「名称」栏填写备注名（例如「oCloud 聚合主页」），在「权限档位」下拉选择 `readonly（只读：查追踪、历史与状态，不可推送与写入）`（可悬停或点按右侧 `ⓘ` 核对 12 个只读工具范围）
+3. 在「名称」栏填写备注名（例如「oCloud 聚合主页」），「权限档位」已默认选中 `只读（readonly）：查追踪、历史与状态，不可推送与写入`（如需修改权限可改选 `修改·推送（push）` 或 `修改·全部（full）`，可悬停或点按右侧 `ⓘ` 核对范围）
 4. 点击「创建」，在弹出的「密钥已生成」弹窗中点击「复制」按钮复制密钥（之后也可在列表右侧 `⋯` 菜单点「复制密钥」）
 5. 打开 oCloud 对接管理，填入 OnPush 服务地址与刚复制的只读密钥保存
 6. 日后需要吊销时，在 `/mcp-keys` 列表关闭对应行的状态开关（立即停用），或点右侧 `⋯` 菜单选择「重置密钥」/「删除」
