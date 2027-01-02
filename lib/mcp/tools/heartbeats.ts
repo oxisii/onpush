@@ -1,10 +1,16 @@
 import { z } from "zod"
-import { and, desc, eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { heartbeats } from "@/lib/db/schema/monitors"
 import { isValidCron, cronNextAfter } from "@/lib/monitors/cron"
+import {
+  queryHeartbeatStatus,
+  queryHeartbeatsStatus,
+  summarizeHeartbeats,
+} from "@/lib/queries"
 import { generateId } from "@/lib/utils"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { targetOwnedByUser } from "@/lib/target-ownership"
 import { ok, fail, zodFail } from "../tool-result"
 
@@ -24,23 +30,59 @@ const heartbeatPatchSchema = z.object({
   isActive: z.boolean().optional(),
 })
 
-export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
-  const { db, ownerId } = ctx
+export function registerHeartbeatReadTools(server: McpServer, ctx: McpContext) {
+  const { db, ownerId, tier } = ctx
+  const includeTarget = tier === "full"
 
   server.registerTool(
     "list_heartbeats",
     {
-      description: "列出心跳监控",
+      description: "列出心跳监控及其当前状态（正常/超时/待打卡/已暂停、上次打卡、下次到期）",
       inputSchema: {},
     },
-    async () => {
-      const list = await db.query.heartbeats.findMany({
-        where: eq(heartbeats.userId, ownerId),
-        orderBy: [desc(heartbeats.createdAt)],
-      })
-      return ok(list)
-    },
+    guardScope(ctx, "read:heartbeats", async () => {
+      return ok(await queryHeartbeatsStatus(db, ownerId, { includeTarget }))
+    }),
   )
+
+  server.registerTool(
+    "get_heartbeat",
+    {
+      description: "查询单个心跳监控详情与当前状态",
+      inputSchema: { id: z.string().describe("心跳 id") },
+    },
+    guardScope(ctx, "read:heartbeats", async ({ id }) => {
+      const hb = await queryHeartbeatStatus(db, ownerId, id, { includeTarget })
+      if (!hb) return fail("心跳不存在")
+      return ok(hb)
+    }),
+  )
+
+  server.registerTool(
+    "get_heartbeat_status",
+    {
+      description: "查询心跳状态汇总或单个心跳状态（含是否超时、超期秒数、上次打卡与下次到期）",
+      inputSchema: {
+        heartbeatId: z.string().min(1).optional().describe("可选，指定单个心跳 id；不填返回全部心跳状态汇总"),
+      },
+    },
+    guardScope(ctx, "read:heartbeats", async ({ heartbeatId }) => {
+      if (heartbeatId) {
+        const hb = await queryHeartbeatStatus(db, ownerId, heartbeatId, { includeTarget })
+        if (!hb) return fail("心跳不存在")
+        return ok(hb)
+      }
+      const items = await queryHeartbeatsStatus(db, ownerId, { includeTarget })
+      return ok({
+        summary: summarizeHeartbeats(items),
+        heartbeats: items,
+      })
+    }),
+  )
+}
+
+export function registerHeartbeatWriteTools(server: McpServer, ctx: McpContext) {
+  const { db, ownerId } = ctx
 
   server.registerTool(
     "create_heartbeat",
@@ -54,7 +96,7 @@ export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
         isActive: z.boolean().optional(),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const parsed = heartbeatCreateSchema.parse(args)
         if (!isValidCron(parsed.cron)) return fail("cron 表达式非法（需 5 段：分 时 日 月 周）")
@@ -80,22 +122,7 @@ export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
-  )
-
-  server.registerTool(
-    "get_heartbeat",
-    {
-      description: "查询单个心跳监控详情",
-      inputSchema: { id: z.string().describe("心跳 id") },
-    },
-    async ({ id }) => {
-      const hb = await db.query.heartbeats.findFirst({
-        where: and(eq(heartbeats.id, id), eq(heartbeats.userId, ownerId)),
-      })
-      if (!hb) return fail("心跳不存在")
-      return ok(hb)
-    },
+    }),
   )
 
   server.registerTool(
@@ -111,7 +138,7 @@ export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
         isActive: z.boolean().optional(),
       },
     },
-    async ({ id, ...rest }) => {
+    guardScope(ctx, "admin:write", async ({ id, ...rest }) => {
       try {
         const hb = await db.query.heartbeats.findFirst({
           where: and(eq(heartbeats.id, id), eq(heartbeats.userId, ownerId)),
@@ -138,7 +165,7 @@ export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "更新失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -147,13 +174,13 @@ export function registerHeartbeatTools(server: McpServer, ctx: McpContext) {
       description: "删除心跳监控",
       inputSchema: { id: z.string().describe("心跳 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const hb = await db.query.heartbeats.findFirst({
         where: and(eq(heartbeats.id, id), eq(heartbeats.userId, ownerId)),
       })
       if (!hb) return fail("心跳不存在")
       await db.delete(heartbeats).where(eq(heartbeats.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 }

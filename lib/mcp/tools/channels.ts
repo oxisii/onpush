@@ -8,6 +8,7 @@ import { buildChannelTestMessage } from "@/lib/channels/test-payload"
 import { getTimezone } from "@/lib/timezone"
 import { generateId } from "@/lib/utils"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { ok, fail, zodFail } from "../tool-result"
 import { sanitizeChannel } from "../sanitize"
 
@@ -20,13 +21,13 @@ export function registerListChannelsTool(server: McpServer, ctx: McpContext) {
       description: "列出通知渠道（含事件订阅与静默时段配置，不返回任何 secret/token/凭据，webhook 只保留 origin）",
       inputSchema: {},
     },
-    async () => {
+    guardScope(ctx, "read:channels", async () => {
       const list = await db.query.channels.findMany({
         where: eq(channels.userId, ownerId),
         orderBy: [desc(channels.createdAt)],
       })
       return ok(list.map((c) => sanitizeChannel(c as Channel)))
-    },
+    }),
   )
 }
 
@@ -53,7 +54,7 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
         silentEnd: z.string().optional().describe("静默结束 HH:MM（按设置时区，可跨午夜）"),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const body = insertChannelSchema.parse({
           ...args,
@@ -71,7 +72,7 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -95,7 +96,7 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
         silentEnd: z.string().nullable().optional().describe("静默结束 HH:MM（按设置时区，可跨午夜）"),
       },
     },
-    async ({ id, ...rest }) => {
+    guardScope(ctx, "admin:write", async ({ id, ...rest }) => {
       try {
         const ch = await db.query.channels.findFirst({
           where: and(eq(channels.id, id), eq(channels.userId, ownerId)),
@@ -130,7 +131,7 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "更新失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -139,14 +140,14 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
       description: "删除通知渠道",
       inputSchema: { id: z.string().describe("渠道 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const ch = await db.query.channels.findFirst({
         where: and(eq(channels.id, id), eq(channels.userId, ownerId)),
       })
       if (!ch) return fail("渠道不存在")
       await db.delete(channels).where(eq(channels.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 
   server.registerTool(
@@ -155,7 +156,7 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
       description: "向通知渠道发送一条测试消息",
       inputSchema: { id: z.string().describe("渠道 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const ch = await db.query.channels.findFirst({
         where: and(eq(channels.id, id), eq(channels.userId, ownerId)),
       })
@@ -176,6 +177,6 @@ export function registerChannelWriteTools(server: McpServer, ctx: McpContext) {
       } catch (error) {
         return fail(error instanceof Error ? error.message : "测试失败")
       }
-    },
+    }),
   )
 }

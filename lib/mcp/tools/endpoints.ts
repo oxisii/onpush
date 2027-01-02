@@ -3,9 +3,9 @@ import { and, desc, eq } from "drizzle-orm"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { endpoints, insertEndpointSchema } from "@/lib/db/schema/endpoints"
 import type { Channel } from "@/lib/db/schema/channels"
-import { listPushHistory, PUSH_SOURCE_TYPES } from "@/lib/push-history"
 import { generateId } from "@/lib/utils"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { ok, fail, zodFail } from "../tool-result"
 import { sanitizeChannel } from "../sanitize"
 
@@ -18,7 +18,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
       description: "列出当前账号下的全部推送接口（id、名称、渠道类型、启用状态）",
       inputSchema: {},
     },
-    async () => {
+    guardScope(ctx, "admin:write", async () => {
       const list = await db.query.endpoints.findMany({
         where: eq(endpoints.userId, ownerId),
         orderBy: [desc(endpoints.createdAt)],
@@ -33,38 +33,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
           channelType: e.channel?.type ?? null,
         })),
       )
-    },
-  )
-
-  server.registerTool(
-    "list_push_history",
-    {
-      description: "查询推送历史记录（时间倒序），可按来源类型与成败筛选，不含任何密钥",
-      inputSchema: {
-        sourceType: z.enum(PUSH_SOURCE_TYPES).optional().describe("来源类型：endpoint/bark/mcp/following/monitor/schedule/integration/channel_test/digest/weekly_report"),
-        ok: z.boolean().optional().describe("只看成功或失败"),
-        limit: z.number().int().min(1).max(200).optional().describe("返回条数，默认 50"),
-      },
-    },
-    async ({ sourceType, ok: okFilter, limit }) => {
-      const rows = await listPushHistory(db, ownerId, {
-        sourceType,
-        ok: okFilter,
-        limit: limit ?? 50,
-      })
-      return ok(rows.map((r) => ({
-        id: r.id,
-        createdAt: r.createdAt,
-        sourceType: r.sourceType,
-        sourceLabel: r.sourceLabel,
-        title: r.title,
-        summary: r.summary,
-        ok: r.ok,
-        channels: JSON.parse(r.channels || "[]"),
-        ip: r.ip,
-        userAgent: r.userAgent,
-      })))
-    },
+    }),
   )
 
   server.registerTool(
@@ -73,7 +42,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
       description: "查询单个推送接口的详情（含渠道类型，渠道凭据不返回）",
       inputSchema: { id: z.string().describe("推送接口 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const ep = await db.query.endpoints.findFirst({
         where: and(eq(endpoints.id, id), eq(endpoints.userId, ownerId)),
         with: { channel: true },
@@ -81,7 +50,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
       if (!ep) return fail("推送接口不存在")
       const { channel, ...rest } = ep
       return ok({ ...rest, channel: channel ? sanitizeChannel(channel as Channel) : null })
-    },
+    }),
   )
 
   server.registerTool(
@@ -94,7 +63,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
         rule: z.string().min(1).describe("消息模板（JSON，占位符 ${body.xxx}）"),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const body = insertEndpointSchema.parse({ ...args, id: generateId(), userId: ownerId })
         const [row] = await db.insert(endpoints).values(body as any).returning()
@@ -103,7 +72,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -118,14 +87,14 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
         status: z.enum(["active", "inactive"]).optional(),
       },
     },
-    async ({ id, ...rest }) => {
+    guardScope(ctx, "admin:write", async ({ id, ...rest }) => {
       const ep = await db.query.endpoints.findFirst({
         where: and(eq(endpoints.id, id), eq(endpoints.userId, ownerId)),
       })
       if (!ep) return fail("推送接口不存在")
       const [row] = await db.update(endpoints).set(rest as any).where(eq(endpoints.id, id)).returning()
       return ok(row)
-    },
+    }),
   )
 
   server.registerTool(
@@ -134,14 +103,14 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
       description: "删除推送接口",
       inputSchema: { id: z.string().describe("推送接口 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const ep = await db.query.endpoints.findFirst({
         where: and(eq(endpoints.id, id), eq(endpoints.userId, ownerId)),
       })
       if (!ep) return fail("推送接口不存在")
       await db.delete(endpoints).where(eq(endpoints.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 
   server.registerTool(
@@ -150,7 +119,7 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
       description: "启用/停用推送接口",
       inputSchema: { id: z.string().describe("推送接口 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const ep = await db.query.endpoints.findFirst({
         where: and(eq(endpoints.id, id), eq(endpoints.userId, ownerId)),
       })
@@ -161,6 +130,6 @@ export function registerEndpointTools(server: McpServer, ctx: McpContext) {
         .where(eq(endpoints.id, id))
         .returning()
       return ok(row)
-    },
+    }),
   )
 }

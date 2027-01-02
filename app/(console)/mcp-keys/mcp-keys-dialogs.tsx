@@ -79,6 +79,7 @@ export function CreateKeyDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="readonly">readonly（仅只读查询）</SelectItem>
                 <SelectItem value="push">push（仅推送与只读查询）</SelectItem>
                 <SelectItem value="full">full（全部管理功能）</SelectItem>
               </SelectContent>
@@ -164,6 +165,7 @@ export function TierKeyDialog({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="readonly">readonly（仅只读查询）</SelectItem>
             <SelectItem value="push">push（仅推送与只读查询）</SelectItem>
             <SelectItem value="full">full（全部管理功能）</SelectItem>
           </SelectContent>

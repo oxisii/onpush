@@ -299,7 +299,17 @@ export const DESTRUCTIVE_COMMANDS: ReadonlySet<CommandName> = new Set([
   "channel_disable",
 ])
 
+const READONLY_COMMANDS: ReadonlySet<CommandName> = new Set([
+  "help",
+  "status",
+  "monitor",
+  "track",
+  "history",
+  "channels",
+])
+
 export function commandAllowedForTier(name: CommandName, tier: McpKeyTier): boolean {
   if (tier === "full") return true
+  if (tier === "readonly") return READONLY_COMMANDS.has(name)
   return !FULL_ONLY_COMMANDS.has(name)
 }

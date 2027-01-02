@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import { text, integer, index, sqliteTable } from "drizzle-orm/sqlite-core"
 
-export const MCP_KEY_TIERS = ["push", "full"] as const
+export const MCP_KEY_TIERS = ["readonly", "push", "full"] as const
 export type McpKeyTier = (typeof MCP_KEY_TIERS)[number]
 
 export const mcpKeys = sqliteTable("mcp_keys", {

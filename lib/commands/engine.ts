@@ -4,6 +4,7 @@ import { recordPushHistory } from "@/lib/push-history"
 import { isOwnerUser } from "@/lib/owner"
 import { mcpKeys } from "@/lib/db/schema/mcp-keys"
 import type { McpKeyTier } from "@/lib/db/schema/mcp-keys"
+import { ACCESS_TIER_SHORT_LABELS } from "@/lib/access/tiers"
 import { classifyCommandWithAi, type AiLike } from "./ai"
 import {
   clearBindFailures,
@@ -170,7 +171,7 @@ function destructiveConfirmText(command: ParsedCommand): string {
 }
 
 function tierLabel(tier: McpKeyTier): string {
-  return tier === "full" ? "全部" : "推送"
+  return ACCESS_TIER_SHORT_LABELS[tier] ?? tier
 }
 
 async function processBindFlow(
@@ -304,7 +305,7 @@ export async function processInboundText(req: InboundRequest): Promise<InboundOu
           channel: req.channel,
           userId: req.userId,
           now,
-          includeMonitors: tier === null || tier === "full",
+          includeMonitors: tier === null || tier === "full" || tier === "readonly",
         })
         const model = await getAiCommandModel(req.db)
         const customPrompt = await getAiCommandPrompt(req.db)
