@@ -19,7 +19,6 @@ import { RowTitle } from "@/components/shell/row-title"
 import { MoreHorizontal } from "lucide-react"
 import { formatDate } from "@/lib/utils"
 import { ACCESS_TIER_LABELS } from "@/lib/access/tiers"
-import { pauseToggleLabel } from "@/lib/pause-toggle"
 import type { McpKeyItem } from "./mcp-keys-manager"
 
 export const TIER_LABELS: Record<string, string> = ACCESS_TIER_LABELS
@@ -105,9 +104,6 @@ export function McpKeysTable({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => onToggle(item)}>
-                      {pauseToggleLabel(!item.enabled)}
-                    </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={!item.hasKeyValue}
                       onClick={() => onCopyKey(item)}
