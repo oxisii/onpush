@@ -42,9 +42,9 @@ const TIER_SCOPE_MAP: Record<AccessTier, ReadonlySet<AccessScope>> = {
 }
 
 export const ACCESS_TIER_LABELS: Record<AccessTier, string> = {
-  readonly: "只读（readonly）",
-  push: "推送（push）",
-  full: "全部（full）",
+  readonly: "只读",
+  push: "修改·推送",
+  full: "修改·全部",
 }
 
 export const ACCESS_TIER_SHORT_LABELS: Record<AccessTier, string> = {
@@ -54,13 +54,13 @@ export const ACCESS_TIER_SHORT_LABELS: Record<AccessTier, string> = {
 }
 
 export const ACCESS_TIER_OPTION_LABELS: Record<AccessTier, string> = {
-  readonly: "只读（readonly）：查追踪、历史与状态，不可推送与写入",
-  push: "修改·推送（push）：发推送与基础渠道/监控列表",
-  full: "修改·全部（full）：全部查询、推送与管理功能",
+  readonly: "只读：查追踪、历史与状态，不可推送与写入",
+  push: "修改·推送：发推送与基础渠道/监控列表",
+  full: "修改·全部：全部查询、推送与管理功能",
 }
 
 export const ACCESS_TIER_SCOPE_HINT =
-  "权限分为只读与修改两类（新建默认只读）。只读（readonly）：仅只读查询追踪与条目、推送历史、服务/监控/渠道/心跳状态（12 个工具），不可推送、不可写入，不返回凭据与推送目标 ID；修改·推送（push）：仅发推送与基础渠道/监控列表（3 个工具）；修改·全部（full）：全部查询、推送与管理功能（45 个工具）"
+  "权限分为只读与修改两类（新建默认只读）。只读：仅只读查询追踪与条目、推送历史、服务/监控/渠道/心跳状态（12 个工具），不可推送、不可写入，不返回凭据与推送目标 ID；修改·推送：仅发推送与基础渠道/监控列表（3 个工具）；修改·全部：全部查询、推送与管理功能（45 个工具）"
 
 export class AccessDeniedError extends Error {
   readonly tier: AccessTier

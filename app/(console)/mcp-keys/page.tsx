@@ -49,7 +49,7 @@ export default async function McpKeysPage() {
       <PageHeader
         title="MCP 密钥"
         description="AI 客户端推送与管理"
-        details="用于 AI 客户端以 MCP 模式（POST /mcp，Authorization: Bearer <key>）接入查询、推送与管理，新建默认只读。权限分只读与修改两类：只读（readonly）仅查追踪、通知历史及服务/监控/渠道/心跳状态，不可推送与写入；修改·推送（push）仅发推送与基础渠道/监控列表；修改·全部（full）具备全部查询、推送与管理功能；渠道内可用密钥的一次性绑定码把能力绑定到发送者"
+        details="用于 AI 客户端以 MCP 模式（POST /mcp，Authorization: Bearer <key>）接入查询、推送与管理，新建默认只读。权限分只读与修改两类：只读仅查追踪、通知历史及服务/监控/渠道/心跳状态，不可推送与写入；修改·推送仅发推送与基础渠道/监控列表；修改·全部具备全部查询、推送与管理功能；渠道内可用密钥的一次性绑定码把能力绑定到发送者"
       />
       <McpKeysManager
         initial={list.map((k) => ({

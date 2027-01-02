@@ -110,25 +110,25 @@ describe("MCP 只读密钥入口文案与完整生命周期", () => {
       expect(ACCESS_TIER_OPTION_LABELS[tier].endsWith("。")).toBe(false)
     }
     expect(ACCESS_TIER_LABELS).toEqual({
-      readonly: "只读（readonly）",
-      push: "推送（push）",
-      full: "全部（full）",
+      readonly: "只读",
+      push: "修改·推送",
+      full: "修改·全部",
     })
     expect(ACCESS_TIER_SHORT_LABELS).toEqual({
       readonly: "只读",
       push: "推送",
       full: "全部",
     })
-    expect(ACCESS_TIER_OPTION_LABELS.readonly.startsWith("只读（readonly）")).toBe(true)
+    expect(ACCESS_TIER_OPTION_LABELS.readonly.startsWith("只读：")).toBe(true)
     expect(ACCESS_TIER_OPTION_LABELS.readonly).toContain("不可推送")
-    expect(ACCESS_TIER_OPTION_LABELS.push.startsWith("修改·推送（push）")).toBe(true)
+    expect(ACCESS_TIER_OPTION_LABELS.push.startsWith("修改·推送：")).toBe(true)
     expect(ACCESS_TIER_OPTION_LABELS.push).not.toContain("只读查询")
-    expect(ACCESS_TIER_OPTION_LABELS.full.startsWith("修改·全部（full）")).toBe(true)
+    expect(ACCESS_TIER_OPTION_LABELS.full.startsWith("修改·全部：")).toBe(true)
     expect(ACCESS_TIER_SCOPE_HINT).toContain("只读与修改")
     expect(ACCESS_TIER_SCOPE_HINT).toContain("默认只读")
-    expect(ACCESS_TIER_SCOPE_HINT).toContain("只读（readonly）")
-    expect(ACCESS_TIER_SCOPE_HINT).toContain("修改·推送（push）")
-    expect(ACCESS_TIER_SCOPE_HINT).toContain("修改·全部（full）")
+    expect(ACCESS_TIER_SCOPE_HINT).toContain("只读：")
+    expect(ACCESS_TIER_SCOPE_HINT).toContain("修改·推送：")
+    expect(ACCESS_TIER_SCOPE_HINT).toContain("修改·全部：")
     expect(ACCESS_TIER_SCOPE_HINT).toContain("12 个工具")
     expect(ACCESS_TIER_SCOPE_HINT).toContain("3 个工具")
     expect(ACCESS_TIER_SCOPE_HINT).toContain("45 个工具")
@@ -140,10 +140,16 @@ describe("MCP 只读密钥入口文案与完整生命周期", () => {
     expect(detailsMatch).not.toBeNull()
     const pageDetails = detailsMatch![1]
     expect(pageDetails).toContain("默认只读")
-    expect(pageDetails).toContain("只读（readonly）")
-    expect(pageDetails).toContain("修改·推送（push）")
-    expect(pageDetails).toContain("修改·全部（full）")
+    expect(pageDetails).toContain("只读仅查")
+    expect(pageDetails).toContain("修改·推送仅发")
+    expect(pageDetails).toContain("修改·全部具备")
     expect(pageDetails.endsWith("。")).toBe(false)
+  })
+
+  it("密钥页菜单不重复行外开关的暂停动作", () => {
+    const tableSource = readFileSync(resolve(process.cwd(), "app/(console)/mcp-keys/mcp-keys-table.tsx"), "utf8")
+    expect(tableSource).not.toContain("pauseToggleLabel")
+    expect(tableSource).toContain("<Switch")
   })
 
   it("新建密钥弹窗默认值、创建后重置值与创建接口均默认只读，修改权限保持当前档位", async () => {
