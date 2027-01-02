@@ -21,8 +21,8 @@ function registeredTools(tier: McpKeyTier): string[] {
   return names
 }
 
-describe("MCP 两档权限门槛", () => {
-  it("push 档只注册推送与最小监控列表工具", () => {
+describe("MCP 三档权限门槛", () => {
+  it("push 档保持不变：只注册推送与最小监控列表工具", () => {
     expect(registeredTools("push")).toEqual([
       "send_push",
       "list_channels",
@@ -30,12 +30,13 @@ describe("MCP 两档权限门槛", () => {
     ])
   })
 
-  it("push 档看不到关注、接口、计划、集成等 full 档工具", () => {
+  it("push 档看不到只读扩展与 full 档工具", () => {
     const names = registeredTools("push")
-    const fullOnly = [
+    const hidden = [
       "get_monitor_status",
       "list_followings",
       "get_following",
+      "list_following_items",
       "create_following",
       "update_following",
       "delete_following",
@@ -53,21 +54,89 @@ describe("MCP 两档权限门槛", () => {
       "list_schedules",
       "list_integrations",
       "list_heartbeats",
+      "get_heartbeat",
+      "get_heartbeat_status",
+      "get_status_summary",
       "get_status_page",
     ]
-    for (const name of fullOnly) {
+    for (const name of hidden) {
       expect(names).not.toContain(name)
     }
   })
 
-  it("full 档全量注册，且完整包含 push 档的全部工具", () => {
+  it("readonly 档只注册只读查询工具，绝不注册推送与写操作工具", () => {
+    const names = registeredTools("readonly")
+    expect(names).toEqual([
+      "list_channels",
+      "list_monitors",
+      "get_monitor_status",
+      "list_heartbeats",
+      "get_heartbeat",
+      "get_heartbeat_status",
+      "list_followings",
+      "get_following",
+      "list_following_items",
+      "list_push_history",
+      "get_status_summary",
+      "get_status_page",
+    ])
+    const forbidden = [
+      "send_push",
+      "list_endpoints",
+      "get_endpoint",
+      "create_endpoint",
+      "update_endpoint",
+      "delete_endpoint",
+      "toggle_endpoint",
+      "create_channel",
+      "update_channel",
+      "delete_channel",
+      "test_channel",
+      "create_monitor",
+      "update_monitor",
+      "delete_monitor",
+      "run_monitor",
+      "create_heartbeat",
+      "update_heartbeat",
+      "delete_heartbeat",
+      "list_schedules",
+      "create_schedule",
+      "update_schedule",
+      "delete_schedule",
+      "run_schedule",
+      "list_integrations",
+      "create_integration",
+      "update_integration",
+      "delete_integration",
+      "create_following",
+      "update_following",
+      "delete_following",
+      "toggle_following",
+      "run_following",
+      "test_rsshub",
+    ]
+    for (const name of forbidden) {
+      expect(names).not.toContain(name)
+    }
+  })
+
+  it("full 档全量注册，完整包含 readonly 与 push 档的全部工具", () => {
     const push = registeredTools("push")
+    const readonly = registeredTools("readonly")
     const full = registeredTools("full")
-    expect(full.length).toBeGreaterThan(push.length)
-    for (const name of push) {
+    expect(full.length).toBeGreaterThan(readonly.length)
+    for (const name of [...push, ...readonly]) {
       expect(full).toContain(name)
     }
-    for (const name of ["list_followings", "create_following", "run_following", "list_endpoints", "create_schedule"]) {
+    for (const name of [
+      "list_following_items",
+      "get_heartbeat_status",
+      "get_status_summary",
+      "create_following",
+      "run_following",
+      "list_endpoints",
+      "create_schedule",
+    ]) {
       expect(full).toContain(name)
     }
   })

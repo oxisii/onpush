@@ -6,6 +6,7 @@ import { pushToTarget } from "@/lib/push"
 import { generateId } from "@/lib/utils"
 import { scheduleToggleStatus } from "@/lib/schedules/pause"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { targetOwnedByUser } from "@/lib/target-ownership"
 import { ok, fail, zodFail } from "../tool-result"
 
@@ -27,13 +28,13 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
       description: "列出定时推送",
       inputSchema: {},
     },
-    async () => {
+    guardScope(ctx, "admin:write", async () => {
       const list = await db.query.scheduledPushes.findMany({
         where: eq(scheduledPushes.userId, ownerId),
         orderBy: [desc(scheduledPushes.createdAt)],
       })
       return ok(list)
-    },
+    }),
   )
 
   server.registerTool(
@@ -49,7 +50,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
         repeat: z.enum(SCHEDULE_REPEATS).default("none"),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const parsed = scheduleCreateSchema.parse(args)
         const fireAt = new Date(parsed.fireAt)
@@ -73,7 +74,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -85,7 +86,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
         action: z.enum(["cancel", "pause", "resume"]).optional(),
       },
     },
-    async ({ id, action }) => {
+    guardScope(ctx, "admin:write", async ({ id, action }) => {
       const row = await db.query.scheduledPushes.findFirst({
         where: and(eq(scheduledPushes.id, id), eq(scheduledPushes.userId, ownerId)),
       })
@@ -99,7 +100,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
         }
       }
       return ok(await db.query.scheduledPushes.findFirst({ where: eq(scheduledPushes.id, id) }))
-    },
+    }),
   )
 
   server.registerTool(
@@ -108,14 +109,14 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
       description: "删除定时推送",
       inputSchema: { id: z.string().describe("定时推送 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const row = await db.query.scheduledPushes.findFirst({
         where: and(eq(scheduledPushes.id, id), eq(scheduledPushes.userId, ownerId)),
       })
       if (!row) return fail("定时推送不存在")
       await db.delete(scheduledPushes).where(eq(scheduledPushes.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 
   server.registerTool(
@@ -124,7 +125,7 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
       description: "手动执行一次定时推送（立即向其目标发送消息，不改变原定时状态）",
       inputSchema: { id: z.string().describe("定时推送 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const row = await db.query.scheduledPushes.findFirst({
         where: and(eq(scheduledPushes.id, id), eq(scheduledPushes.userId, ownerId)),
       })
@@ -138,6 +139,6 @@ export function registerScheduleTools(server: McpServer, ctx: McpContext) {
         userId: ownerId,
       }, row.userId)
       return ok({ scheduleId: id, ...result })
-    },
+    }),
   )
 }

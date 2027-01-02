@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { sendToChannels } from "@/lib/push"
 import { channels } from "@/lib/db/schema/channels"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { ok, fail } from "../tool-result"
 
 export function registerPushTools(server: McpServer, ctx: McpContext) {
@@ -28,7 +29,7 @@ export function registerPushTools(server: McpServer, ctx: McpContext) {
         mediaMimeType: z.string().optional().describe("媒体 MIME 类型"),
       },
     },
-    async ({ channelIds, title, text, msgtype, content, url, mediaType, mediaUrl, thumbnailUrl, mediaFileName, mediaSize, mediaMimeType }) => {
+    guardScope(ctx, "push:send", async ({ channelIds, title, text, msgtype, content, url, mediaType, mediaUrl, thumbnailUrl, mediaFileName, mediaSize, mediaMimeType }) => {
       try {
         const uniqueChannelIds = [...new Set(channelIds)]
         const channelRows = await db.query.channels.findMany({
@@ -54,6 +55,6 @@ export function registerPushTools(server: McpServer, ctx: McpContext) {
       } catch (error) {
         return fail(error instanceof Error ? error.message : "推送失败")
       }
-    },
+    }),
   )
 }

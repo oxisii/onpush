@@ -27,6 +27,7 @@ function registerUpdate() {
   }))
   registerChannelWriteTools(server, {
     ownerId: channel.userId,
+    tier: "full",
     db: {
       query: { channels: { findFirst: async () => channel } },
       update: () => ({ set }),

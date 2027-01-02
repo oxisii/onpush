@@ -18,13 +18,11 @@ import { RowMeta } from "@/components/shell/row-meta"
 import { RowTitle } from "@/components/shell/row-title"
 import { MoreHorizontal } from "lucide-react"
 import { formatDate } from "@/lib/utils"
+import { ACCESS_TIER_LABELS } from "@/lib/access/tiers"
 import { pauseToggleLabel } from "@/lib/pause-toggle"
 import type { McpKeyItem } from "./mcp-keys-manager"
 
-export const TIER_LABELS: Record<string, string> = {
-  full: "全部（full）",
-  push: "推送（push）",
-}
+export const TIER_LABELS: Record<string, string> = ACCESS_TIER_LABELS
 
 export function McpKeysTable({
   list,

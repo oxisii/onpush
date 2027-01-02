@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { integrations, INTEGRATION_PROVIDERS } from "@/lib/db/schema/integrations"
 import { generateId } from "@/lib/utils"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { targetOwnedByUser } from "@/lib/target-ownership"
 import { ok, fail, zodFail } from "../tool-result"
 import { sanitizeIntegration } from "../sanitize"
@@ -37,13 +38,13 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
       description: "列出 Webhook 集成（secret 只显示前 6 位掩码）",
       inputSchema: {},
     },
-    async () => {
+    guardScope(ctx, "admin:write", async () => {
       const list = await db.query.integrations.findMany({
         where: eq(integrations.userId, ownerId),
         orderBy: [desc(integrations.createdAt)],
       })
       return ok(list.map(sanitizeIntegration))
-    },
+    }),
   )
 
   server.registerTool(
@@ -60,7 +61,7 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
         isActive: z.boolean().optional(),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const parsed = integrationCreateSchema.parse(args)
         if (!(await targetOwnedByUser(db, ownerId, parsed.targetId))) return fail("推送目标不存在")
@@ -84,7 +85,7 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -102,7 +103,7 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
         isActive: z.boolean().optional(),
       },
     },
-    async ({ id, ...rest }) => {
+    guardScope(ctx, "admin:write", async ({ id, ...rest }) => {
       try {
         const existing = await db.query.integrations.findFirst({
           where: and(eq(integrations.id, id), eq(integrations.userId, ownerId)),
@@ -127,7 +128,7 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
         if (error instanceof z.ZodError) return zodFail(error)
         return fail(error instanceof Error ? error.message : "更新失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -136,13 +137,13 @@ export function registerIntegrationTools(server: McpServer, ctx: McpContext) {
       description: "删除 Webhook 集成",
       inputSchema: { id: z.string().describe("集成 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const existing = await db.query.integrations.findFirst({
         where: and(eq(integrations.id, id), eq(integrations.userId, ownerId)),
       })
       if (!existing) return fail("集成不存在")
       await db.delete(integrations).where(eq(integrations.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 }

@@ -16,21 +16,27 @@ import {
   type RssHubTarget,
 } from "@/lib/db/schema/followings"
 import { channels } from "@/lib/db/schema/channels"
-import { attachFollowingChannels, listFollowingsForUser } from "@/lib/db/queries"
+import { attachFollowingChannels } from "@/lib/db/queries"
 import { FeedError } from "@/lib/following/feeds"
 import { stripPlatformSuffix } from "@/lib/following/name"
 import { readRsshubConfig } from "@/lib/following/rsshub-config"
 import { checkFollowing, recordInitialItems } from "@/lib/following/run"
 import { computeFollowingSource, fetchInitialItems } from "@/lib/following/source"
+import {
+  InvalidCursorError,
+  queryFollowingDetail,
+  queryFollowingItems,
+  queryFollowings,
+} from "@/lib/queries"
 import { generateId } from "@/lib/utils"
 import { redactUrlCredentials } from "@/lib/url-redact"
 import type { McpContext } from "../context"
+import { guardScope } from "../guard"
 import { ok, fail, zodFail } from "../tool-result"
 import {
   followingSourceChanged,
   safeHostname,
   sanitizeFollowingRow,
-  sanitizeFollowingSourceUrl,
 } from "../sanitize"
 
 const followingCreateSchema = z.object({
@@ -67,48 +73,69 @@ const followingPatchSchema = z.object({
   rsshubTarget: z.enum(RSSHUB_TARGETS).optional(),
 })
 
-export function registerFollowingTools(server: McpServer, ctx: McpContext) {
+export function registerFollowingReadTools(server: McpServer, ctx: McpContext) {
   const { db, ownerId } = ctx
 
   server.registerTool(
     "list_followings",
     {
-      description: "列出追踪的关注（id、名称、类型/来源、状态、推送开关、上次检查、所挂通道）",
-      inputSchema: {},
+      description:
+        "列出追踪的关注及状态（来源、状态、最近检查、最近结果与失败原因、下次检查、最新条目、所挂通道）",
+      inputSchema: {
+        status: z.enum(["active", "paused", "invalid"]).optional().describe("按追踪状态筛选"),
+      },
     },
-    async () => {
-      const list = await listFollowingsForUser(db, ownerId)
-      return ok(
-        list.map((f) => ({
-          id: f.id,
-          name: f.name,
-          type: f.type,
-          sourceLabel: sanitizeFollowingSourceUrl(f.sourceLabel),
-          status: f.status,
-          notify: f.notify,
-          checkIntervalMinutes: f.checkIntervalMinutes,
-          lastCheckedAt: f.lastCheckedAt,
-          channels: f.channels,
-        })),
-      )
-    },
+    guardScope(ctx, "read:followings", async ({ status }) => {
+      return ok(await queryFollowings(db, ownerId, { status }))
+    }),
   )
 
   server.registerTool(
     "get_following",
     {
-      description: "查询单个关注的详情（含最新条目、所挂通道、是否含预发布；源地址不含密钥）",
+      description:
+        "查询单个关注的详情（含最新条目、最近结果与失败原因、下次检查、所挂通道；源地址不含密钥）",
       inputSchema: { id: z.string().describe("关注 id") },
     },
-    async ({ id }) => {
-      const following = await db.query.followings.findFirst({
-        where: and(eq(followings.id, id), eq(followings.userId, ownerId)),
-      })
-      if (!following) return fail("关注不存在")
-      const [detail] = await attachFollowingChannels(db, [following])
-      return ok({ ...sanitizeFollowingRow(detail), channels: detail.channels, latestItem: detail.latestItem ?? null })
-    },
+    guardScope(ctx, "read:followings", async ({ id }) => {
+      const detail = await queryFollowingDetail(db, ownerId, id)
+      if (!detail) return fail("关注不存在")
+      return ok(detail)
+    }),
   )
+
+  server.registerTool(
+    "list_following_items",
+    {
+      description:
+        "查询追踪最近抓取/推送条目记录（支持按关注 id 与是否已推送筛选、limit 与 cursor 游标分页，链接不含密钥）",
+      inputSchema: {
+        followingId: z.string().min(1).optional().describe("可选，指定单个关注 id；不填查询全部关注"),
+        pushedOnly: z.boolean().optional().describe("仅返回已触发推送的条目"),
+        limit: z.number().int().min(1).max(100).optional().describe("返回条数，默认 20，最大 100"),
+        cursor: z.string().min(1).optional().describe("分页游标，取自上次返回的 nextCursor"),
+      },
+    },
+    guardScope(ctx, "read:followings", async ({ followingId, pushedOnly, limit, cursor }) => {
+      try {
+        const page = await queryFollowingItems(db, ownerId, {
+          followingId,
+          pushedOnly,
+          limit,
+          cursor,
+        })
+        if (!page) return fail("关注不存在")
+        return ok(page)
+      } catch (error) {
+        if (error instanceof InvalidCursorError) return fail(error.message)
+        return fail(error instanceof Error ? error.message : "查询失败")
+      }
+    }),
+  )
+}
+
+export function registerFollowingWriteTools(server: McpServer, ctx: McpContext) {
+  const { db, ownerId } = ctx
 
   server.registerTool(
     "create_following",
@@ -134,7 +161,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           .describe(`刷新频率（分钟），默认 ${FOLLOWING_DEFAULT_CHECK_INTERVAL_MINUTES}，范围 ${FOLLOWING_MIN_CHECK_INTERVAL_MINUTES}-${FOLLOWING_MAX_CHECK_INTERVAL_MINUTES}`),
       },
     },
-    async (args) => {
+    guardScope(ctx, "admin:write", async (args) => {
       try {
         const parsed = followingCreateSchema.parse(args)
         const uniqueChannelIds = [...new Set(parsed.channelIds)]
@@ -188,12 +215,13 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
           ...sanitizeFollowingRow(row as Following),
           channels: channelRows.map((c) => ({ id: c.id, name: c.name, type: c.type })),
           initialItemCount: initial.items.length,
-        })      } catch (error) {
+        })
+      } catch (error) {
         if (error instanceof z.ZodError) return zodFail(error)
         if (error instanceof FeedError) return fail(error.message)
         return fail(error instanceof Error ? error.message : "创建失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -225,7 +253,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
         rsshubTarget: z.enum(RSSHUB_TARGETS).optional().describe("改源时的 RSSHub 目标平台"),
       },
     },
-    async ({ id, ...rest }) => {
+    guardScope(ctx, "admin:write", async ({ id, ...rest }) => {
       const following = await db.query.followings.findFirst({
         where: and(eq(followings.id, id), eq(followings.userId, ownerId)),
       })
@@ -316,7 +344,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
         if (error instanceof FeedError) return fail(error.message)
         return fail(error instanceof Error ? error.message : "更新失败")
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -325,14 +353,14 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
       description: "删除追踪关注（连同已见记录与通道关联）",
       inputSchema: { id: z.string().describe("关注 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const following = await db.query.followings.findFirst({
         where: and(eq(followings.id, id), eq(followings.userId, ownerId)),
       })
       if (!following) return fail("关注不存在")
       await db.delete(followings).where(eq(followings.id, id))
       return ok({ ok: true })
-    },
+    }),
   )
 
   server.registerTool(
@@ -341,7 +369,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
       description: "切换关注的推送开关（静音/恢复推送，不影响检查与去重）",
       inputSchema: { id: z.string().describe("关注 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const following = await db.query.followings.findFirst({
         where: and(eq(followings.id, id), eq(followings.userId, ownerId)),
       })
@@ -352,7 +380,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
         .where(eq(followings.id, id))
         .returning()
       return ok(sanitizeFollowingRow(row))
-    },
+    }),
   )
 
   server.registerTool(
@@ -361,7 +389,7 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
       description: "手动执行一次关注检查（忽略刷新频率节流，成功后自动从暂停/失效恢复）",
       inputSchema: { id: z.string().describe("关注 id") },
     },
-    async ({ id }) => {
+    guardScope(ctx, "admin:write", async ({ id }) => {
       const following = await db.query.followings.findFirst({
         where: and(eq(followings.id, id), eq(followings.userId, ownerId)),
       })
@@ -380,6 +408,6 @@ export function registerFollowingTools(server: McpServer, ctx: McpContext) {
       }
       const updated = await db.query.followings.findFirst({ where: eq(followings.id, id) })
       return ok({ result, following: updated ? sanitizeFollowingRow(updated) : null })
-    },
+    }),
   )
 }
