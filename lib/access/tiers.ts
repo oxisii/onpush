@@ -52,6 +52,15 @@ export const ACCESS_TIER_SHORT_LABELS: Record<AccessTier, string> = {
   full: "全部",
 }
 
+export const ACCESS_TIER_OPTION_LABELS: Record<AccessTier, string> = {
+  readonly: "readonly（只读：查追踪、历史与状态，不可推送与写入）",
+  push: "push（推送：发推送与基础渠道/监控列表）",
+  full: "full（全部：所有查询、推送与管理功能）",
+}
+
+export const ACCESS_TIER_SCOPE_HINT =
+  "readonly：仅只读查询（追踪与条目、推送历史、服务/监控/渠道/心跳状态，共 12 个工具），不可推送、不可写入，不返回凭据与推送目标 ID；push：发送推送与基础渠道/监控列表（3 个工具）；full：全部查询、推送与管理功能（45 个工具）"
+
 export class AccessDeniedError extends Error {
   readonly tier: AccessTier
   readonly requiredScope: AccessScope

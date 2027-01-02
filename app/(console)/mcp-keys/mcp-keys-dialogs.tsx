@@ -28,7 +28,13 @@ import {
 } from "@/components/ui/alert-dialog"
 import type { McpKeyItem } from "./mcp-keys-manager"
 import { formatDate } from "@/lib/utils"
+import { InfoHint } from "@/components/shell/info-hint"
 import { errorText, useSaveFeedback } from "@/components/shell/save-toast"
+import {
+  ACCESS_TIERS,
+  ACCESS_TIER_OPTION_LABELS,
+  ACCESS_TIER_SCOPE_HINT,
+} from "@/lib/access/tiers"
 
 export function CreateKeyDialog({
   open,
@@ -73,15 +79,20 @@ export function CreateKeyDialog({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label>权限档位</Label>
+            <div className="flex items-center gap-1">
+              <Label>权限档位</Label>
+              <InfoHint label="权限档位说明">{ACCESS_TIER_SCOPE_HINT}</InfoHint>
+            </div>
             <Select value={tier} onValueChange={onTierChange}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="readonly">readonly（仅只读查询）</SelectItem>
-                <SelectItem value="push">push（仅推送与只读查询）</SelectItem>
-                <SelectItem value="full">full（全部管理功能）</SelectItem>
+                {ACCESS_TIERS.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {ACCESS_TIER_OPTION_LABELS[t]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -160,16 +171,24 @@ export function TierKeyDialog({
         <DialogHeader>
           <DialogTitle>修改权限</DialogTitle>
         </DialogHeader>
-        <Select value={value} onValueChange={onValueChange}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="readonly">readonly（仅只读查询）</SelectItem>
-            <SelectItem value="push">push（仅推送与只读查询）</SelectItem>
-            <SelectItem value="full">full（全部管理功能）</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1">
+            <Label>权限档位</Label>
+            <InfoHint label="权限档位说明">{ACCESS_TIER_SCOPE_HINT}</InfoHint>
+          </div>
+          <Select value={value} onValueChange={onValueChange}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ACCESS_TIERS.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {ACCESS_TIER_OPTION_LABELS[t]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             取消
@@ -232,6 +251,7 @@ export function RevealKeyDialog({
   rawKey: string | null
   onClose: () => void
 }) {
+  const feedback = useSaveFeedback()
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent>
@@ -245,6 +265,21 @@ export function RevealKeyDialog({
           {rawKey}
         </div>
         <DialogFooter>
+          <Button
+            variant="outline"
+            disabled={!rawKey}
+            onClick={async () => {
+              if (!rawKey) return
+              try {
+                await navigator.clipboard.writeText(rawKey)
+                feedback.saved("密钥已复制")
+              } catch (e) {
+                feedback.failed("复制失败", errorText(e, "请稍后重试"))
+              }
+            }}
+          >
+            复制
+          </Button>
           <Button onClick={onClose}>关闭</Button>
         </DialogFooter>
       </DialogContent>

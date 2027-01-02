@@ -151,6 +151,12 @@ export function McpKeysManager({
     try {
       const res = await fetch(`/api/mcp-keys/${item.id}`, { method: "DELETE" })
       if (!res.ok) throw new Error(await readApiError(res, "删除失败"))
+      setKeyCache((cache) => {
+        if (!(item.id in cache)) return cache
+        const next = { ...cache }
+        delete next[item.id]
+        return next
+      })
       await refresh()
       feedback.saved("密钥已删除")
     } catch (e) {
